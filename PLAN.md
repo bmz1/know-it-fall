@@ -42,7 +42,7 @@ Three category rounds of 6 questions, then a race finale; the leader is everyone
 
 ### Each question
 
-1. **Targeting (5s).** Players holding power-ups pick a target and an effect. Max one effect per target per question: first come, first served, and a bounced attacker keeps the power-up.
+1. **Targeting (5s).** Players holding power-ups pick a target, or save it for a later question in the round. The TV and phones show only the category, question number and kind, not the question. Max one effect per target per question: first come, first served, and a bounced attacker keeps the power-up. Ends early once every connected holder has attacked or saved.
 2. **Answering (15s; 20s for closest number).** Effects hit at the start. The first answer is final.
 3. **Reveal (\~10s on TV).** Who attacked whom → answer distribution → correct answer → answer order → score deltas.
 4. Each phone shows its own result: correct or not, rank, points.
@@ -116,7 +116,7 @@ type Phase =
   | { _tag: "Lobby" }
   | { _tag: "Vote"; round: 1 | 2 | 3; options: CategoryId[]; deadline: number; winner: CategoryId | null; forcedBy: PlayerId | null }
   | { _tag: "Targeting"; round: Round; q: number; deadline: number }
-  | { _tag: "Answering"; round: Round; q: number; deadline: number }
+  | { _tag: "Answering"; round: Round; q: number; openedAt: number; deadline: number }
   | { _tag: "Reveal"; round: Round; q: number; step: RevealStep; deadline: number }
   | { _tag: "RoundEnd"; round: 1 | 2 | 3; deadline: number }
   | { _tag: "Run"; q: number; deadline: number }
@@ -157,6 +157,7 @@ export const ClientMsg = Schema.Union([
   Schema.TaggedStruct("Veto", { categoryId: Schema.String }), // force this category through the vote
   Schema.TaggedStruct("Vote", { categoryId: Schema.String }),
   Schema.TaggedStruct("Target", { targetId: PlayerId, powerUp: PowerUp }),
+  Schema.TaggedStruct("Hold", {}),                    // save this round's power-up for a later question
   Schema.TaggedStruct("Answer", { questionId: Schema.String, value: AnswerValue }),
   Schema.TaggedStruct("Ping", { clientTime: Schema.Number }),
 ])
@@ -167,11 +168,11 @@ export const ServerMsg = Schema.Union([
   Schema.TaggedStruct("Pong", { clientTime: Schema.Number, serverTime: Schema.Number }),
   Schema.TaggedStruct("HostView", { /* phase, players, scores, reveal steps */ }),
   Schema.TaggedStruct("PlayerView", { /* phase, own inventory, own answer, own result */ }),
-  Schema.TaggedStruct("Hit", { effect: PowerUp, from: PlayerId, clearBy: Schema.Number }),
   Schema.TaggedStruct("Rejected", { reason: Schema.String }),
 ])
 ```
 
+- **Hits travel in the view:** the target's `PlayerView` carries `hit: { effect, from, clearBy }` while answering, and the TV's view lists who is hit (not by whom). A phone that reloads mid-question is still hit, so there is no separate `Hit` message.
 - **Views are pure functions** of game state: `hostView(state)` and `playerView(state, playerId)`. The correct answer never reaches a phone before the Reveal phase.
 - **Clock sync:** clients send a few `Ping`s on connect and estimate their offset to server time. Every phase carries a `deadline` in server time, so countdowns match across devices.
 - **Reconnect:** `Welcome.token` goes into localStorage. On reconnect, `Hello { token }` restores the player slot; a missed question counts as no answer.

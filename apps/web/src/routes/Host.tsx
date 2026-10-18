@@ -6,6 +6,7 @@ import { HostLobby } from "@/host/HostLobby"
 import { HostResults } from "@/host/HostResults"
 import { HostReveal } from "@/host/HostReveal"
 import { HostRoundEnd } from "@/host/HostRoundEnd"
+import { HostTargeting } from "@/host/HostTargeting"
 import { useRoom } from "@/room"
 import { Loader2 } from "lucide-react"
 
@@ -31,6 +32,8 @@ const HostScreen = ({ code }: { code: string }) => {
         <HostBallot stage={stage} players={players} offset={offset} />
       ) : stage._tag === "RoundEnd" ? (
         <HostRoundEnd stage={stage} players={players} />
+      ) : stage._tag === "Targeting" ? (
+        <HostTargeting stage={stage} players={players} offset={offset} />
       ) : stage._tag === "Answering" ? (
         <HostAnswering stage={stage} players={players} offset={offset} />
       ) : stage._tag === "Reveal" ? (

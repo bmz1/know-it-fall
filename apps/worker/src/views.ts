@@ -10,9 +10,9 @@ import {
   type RevealStep,
   type ServerMsg,
 } from "@kif/protocol"
-import { currentQuestion, REVEAL_STEPS } from "./game.js"
+import { currentQuestion, EFFECT_MS, REVEAL_STEPS } from "./game.js"
 import { vipId } from "./lobby.js"
-import type { Player, RoomState } from "./state.js"
+import { connectedPlayers, type Player, type RoomState } from "./state.js"
 
 // Pure functions of the room state. The correct answer never reaches a phone
 // before the Reveal phase.
@@ -83,6 +83,21 @@ const ballot = (state: RoomState) => {
   }
 }
 
+const targeting = (state: RoomState) => {
+  const { phase, game } = state
+  const q = currentQuestion(state)
+  if (phase._tag !== "Targeting" || !game || !q) return undefined
+  return {
+    _tag: "Targeting" as const,
+    teaser: { kind: q.kind, category: game.category.name, index: phase.q, count: game.questions.length },
+    deadline: phase.deadline,
+    deciding: connectedPlayers(state)
+      .filter((p) => game.powerUps[p.id] && !game.holding.includes(p.id))
+      .map((p) => p.id),
+    taken: game.attacks.map((a) => a.target),
+  }
+}
+
 const hostStage = (state: RoomState): HostStage => {
   const { phase, game } = state
   const question = publicQuestion(state)
@@ -93,6 +108,8 @@ const hostStage = (state: RoomState): HostStage => {
       return ballot(state)!
     case "RoundEnd":
       return { _tag: "RoundEnd", round: phase.round, deadline: phase.deadline }
+    case "Targeting":
+      return targeting(state) ?? { _tag: "Results" }
     case "Answering":
       if (!question || !game) break
       return {
@@ -100,6 +117,7 @@ const hostStage = (state: RoomState): HostStage => {
         question,
         deadline: phase.deadline,
         answered: Object.keys(game.answers) as PlayerId[],
+        hits: game.attacks.map((a) => ({ target: a.target, effect: a.effect })),
       }
     case "Reveal": {
       if (!question || !game) break
@@ -112,6 +130,7 @@ const hostStage = (state: RoomState): HostStage => {
         question,
         step: phase.step,
         deadline: phase.deadline,
+        attacks: game.attacks,
         distribution,
         ...revealedAnswer(state),
         results: game.results,
@@ -135,9 +154,19 @@ const playerStage = (state: RoomState, id: PlayerId): PlayerStage => {
     }
     case "RoundEnd":
       return { _tag: "RoundEnd", round: phase.round, deadline: phase.deadline }
-    case "Answering":
-      if (!question) break
-      return { _tag: "Answering", question, deadline: phase.deadline, ...(answer ? { answer } : {}) }
+    case "Targeting":
+      return targeting(state) ?? { _tag: "Results" }
+    case "Answering": {
+      if (!question || !game) break
+      const attack = game.attacks.find((a) => a.target === id)
+      return {
+        _tag: "Answering",
+        question,
+        deadline: phase.deadline,
+        ...(answer ? { answer } : {}),
+        ...(attack ? { hit: { effect: attack.effect, from: attack.from, clearBy: phase.openedAt + EFFECT_MS } } : {}),
+      }
+    }
     case "Reveal": {
       if (!question || !game) break
       const mine = game.results.find((r) => r.playerId === id)
@@ -177,11 +206,13 @@ export const hostView = (state: RoomState): HostView => ({
 
 export const playerView = (state: RoomState, id: PlayerId): PlayerView => {
   const me = state.players.find((p) => p.id === id)
+  const powerUp = state.game?.powerUps[id]
   return {
     _tag: "PlayerView",
     roomCode: state.code,
     players: state.players.map((p) => summary(state, p)),
     ...(me ? { me: summary(state, me) } : {}),
+    ...(powerUp ? { powerUp } : {}),
     stage: playerStage(state, id),
   }
 }

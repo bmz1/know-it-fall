@@ -10,6 +10,7 @@ import { PlayBallot } from "@/play/PlayBallot"
 import { PlayResults } from "@/play/PlayResults"
 import { PlayReveal } from "@/play/PlayReveal"
 import { PlayRoundEnd } from "@/play/PlayRoundEnd"
+import { PlayTargeting, PowerUpCard } from "@/play/PlayTargeting"
 import { useRoom, type PlayerView } from "@/room"
 import { MAX_AVATAR_BYTES, MAX_NAME_LENGTH, MIN_PLAYERS, type ClientMsg } from "@kif/protocol"
 import { Loader2 } from "lucide-react"
@@ -27,7 +28,10 @@ const PlayScreen = ({ code }: { code: string }) => {
       <ConnectionBanner status={status} />
       <header className="flex items-center justify-between">
         <h1 className="text-xl font-black">Know-It-Fall</h1>
-        <span className="font-mono text-sm tracking-widest text-muted-foreground">{code}</span>
+        <span className="flex items-center gap-2">
+          {view?.powerUp && <PowerUpCard powerUp={view.powerUp} compact />}
+          <span className="font-mono text-sm tracking-widest text-muted-foreground">{code}</span>
+        </span>
       </header>
       {!view || !me ? (
         <Loader2 className="mx-auto mt-24 size-10 animate-spin text-muted-foreground" aria-label="Connecting" />
@@ -37,8 +41,10 @@ const PlayScreen = ({ code }: { code: string }) => {
         <PlayBallot stage={view.stage} me={view.me.id} offset={offset} send={send} />
       ) : view.stage._tag === "RoundEnd" ? (
         <PlayRoundEnd stage={view.stage} view={view} />
-      ) : view.stage._tag === "Answering" ? (
-        <PlayAnswering stage={view.stage} offset={offset} send={send} />
+      ) : view.stage._tag === "Targeting" ? (
+        <PlayTargeting stage={view.stage} view={view} offset={offset} send={send} />
+      ) : view.stage._tag === "Answering" && view.me ? (
+        <PlayAnswering stage={view.stage} me={view.me} players={view.players} offset={offset} send={send} />
       ) : view.stage._tag === "Reveal" ? (
         <PlayReveal stage={view.stage} />
       ) : view.stage._tag === "Results" ? (

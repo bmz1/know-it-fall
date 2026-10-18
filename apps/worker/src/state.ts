@@ -1,4 +1,4 @@
-import type { AnswerResult, AnswerValue, GameSet, PlayerId, Question, RevealStep } from "@kif/protocol"
+import type { AnswerResult, AnswerValue, Attack, GameSet, PlayerId, PowerUp, Question, RevealStep } from "@kif/protocol"
 import { Data, Effect } from "effect"
 
 export interface Player {
@@ -23,7 +23,8 @@ export type Phase =
       /** Set when a player's veto forced the winner instead of the majority. */
       forcedBy: PlayerId | null
     }
-  | { _tag: "Answering"; round: Round; q: number; deadline: number }
+  | { _tag: "Targeting"; round: Round; q: number; deadline: number }
+  | { _tag: "Answering"; round: Round; q: number; openedAt: number; deadline: number }
   | { _tag: "Reveal"; round: Round; q: number; step: RevealStep; deadline: number }
   | { _tag: "RoundEnd"; round: CategoryRound; deadline: number }
   | { _tag: "Results" }
@@ -45,6 +46,12 @@ export interface GameState {
   category: { id: string; name: string }
   /** The current round's questions, in play order. */
   questions: Question[]
+  /** This round's power-ups, one per player until used; unused ones expire at the round's end. */
+  powerUps: Record<PlayerId, PowerUp>
+  /** Attacks on the current question; at most one per target. */
+  attacks: Attack[]
+  /** Holders who chose to keep their power-up during this question's targeting. */
+  holding: PlayerId[]
   /** Answers to the current question. */
   answers: Record<PlayerId, Answer>
   /** Scored outcome of the current question, set when its reveal starts. */
@@ -56,7 +63,7 @@ export interface GameState {
  * Bump whenever RoomState's shape changes: a room saved by an older deploy is
  * then treated as expired instead of crashing the new code.
  */
-export const STATE_VERSION = 3
+export const STATE_VERSION = 4
 
 export interface RoomState {
   version: number

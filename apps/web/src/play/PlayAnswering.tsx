@@ -1,81 +1,166 @@
 import { optionStyle } from "@/components/options"
 import { TimerBar } from "@/components/TimerBar"
 import { cn } from "@/lib/utils"
-import type { ClientMsg, PlayerStage } from "@kif/protocol"
+import type { ClientMsg, Hit, PlayerStage, PlayerSummary } from "@kif/protocol"
 import { Lock } from "lucide-react"
+import { useState } from "react"
+import { BombCover, bombedOptions } from "./effects/BombCover"
+import { Freeze } from "./effects/Freeze"
+import { Gloop } from "./effects/Gloop"
+import { useCleared } from "./effects/useCleared"
 import { NumberInput } from "./NumberInput"
 
 type Answering = Extract<PlayerStage, { _tag: "Answering" }>
 
-export const PlayAnswering = ({
+export const PlayAnswering = (props: {
+  stage: Answering
+  me: PlayerSummary
+  players: readonly PlayerSummary[]
+  offset: number
+  send: (msg: ClientMsg) => void
+}) => (
+  // Remount per question so effect and bomb state never carry over.
+  <AnsweringScreen key={props.stage.question.id} {...props} />
+)
+
+const AnsweringScreen = ({
   stage,
+  me,
+  players,
   offset,
   send,
 }: {
   stage: Answering
+  me: PlayerSummary
+  players: readonly PlayerSummary[]
   offset: number
   send: (msg: ClientMsg) => void
 }) => {
-  const { question, answer } = stage
+  const { question, answer, hit } = stage
   const chosen = answer?._tag === "Choice" ? answer.index : undefined
+  const from = hit ? (players.find((p) => p.id === hit.from)?.name ?? "Someone") : ""
+  // Bombs on a choice question with 3+ options cover two options; otherwise the whole input.
+  const bombSlots =
+    hit?.effect === "bomb" && question.options.length > 2
+      ? bombedOptions(`${question.id}:${me.id}`, question.options.length)
+      : []
+  const coverAll = hit?.effect === "bomb" && bombSlots.length === 0
 
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <TimerBar key={question.id} deadline={stage.deadline} offset={offset} />
+      <TimerBar deadline={stage.deadline} offset={offset} />
       <p className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
         {question.category} · {question.index + 1}/{question.count}
       </p>
       <p className="text-lg font-semibold text-balance">{question.prompt}</p>
-      {question.range ? (
-        <NumberInput
-          key={`${question.id}-guess`}
-          range={question.range}
-          locked={answer?._tag === "Guess" ? answer.value : undefined}
-          onSubmit={(value) => send({ _tag: "Answer", questionId: question.id, value: { _tag: "Guess", value } })}
-        />
-      ) : (
-        <ChoiceButtons stage={stage} chosen={chosen} send={send} />
+      {hit?.effect === "bomb" && !answer && (
+        <p className="font-semibold text-orange-300">{from} bombed you! Tap the bombs to defuse them.</p>
       )}
+      <Bombable hit={hit} active={coverAll && !answer} offset={offset}>
+        {question.range ? (
+          <NumberInput
+            range={question.range}
+            locked={answer?._tag === "Guess" ? answer.value : undefined}
+            onSubmit={(value) => send({ _tag: "Answer", questionId: question.id, value: { _tag: "Guess", value } })}
+          />
+        ) : (
+          <ChoiceButtons
+            stage={stage}
+            chosen={chosen}
+            bombSlots={answer ? [] : bombSlots}
+            offset={offset}
+            send={send}
+          />
+        )}
+      </Bombable>
+      {hit && !answer && <ScreenEffect hit={hit} from={from} offset={offset} />}
+    </div>
+  )
+}
+
+/** Freeze and gloop cover the whole screen until cleared. */
+const ScreenEffect = ({ hit, from, offset }: { hit: Hit; from: string; offset: number }) => {
+  const [cleared, clear] = useCleared(hit.clearBy, offset)
+  if (cleared) return null
+  if (hit.effect === "freeze") return <Freeze from={from} onCleared={clear} />
+  if (hit.effect === "gloop") return <Gloop from={from} onCleared={clear} />
+  return null
+}
+
+/** For T/F, closest number and 2-option MC, one bomb covers the whole input. */
+const Bombable = ({
+  hit,
+  active,
+  offset,
+  children,
+}: {
+  hit: Hit | undefined
+  active: boolean
+  offset: number
+  children: React.ReactNode
+}) => {
+  const [cleared, clear] = useCleared(hit?.clearBy ?? 0, offset)
+  return (
+    <div className="relative flex flex-1 flex-col gap-3">
+      {children}
+      {active && !cleared && <BombCover label="Bomb over your answers. Tap 3 times to defuse" onDefused={clear} />}
     </div>
   )
 }
 
 const ChoiceButtons = ({
-  stage: { question, answer },
+  stage: { question, answer, hit },
   chosen,
+  bombSlots,
+  offset,
   send,
 }: {
   stage: Answering
   chosen: number | undefined
+  bombSlots: number[]
+  offset: number
   send: (msg: ClientMsg) => void
-}) => (
-  <>
-    {answer && (
-      <p className="flex items-center gap-2 font-semibold text-emerald-400">
-        <Lock className="size-4" /> Locked in. Watch the TV!
-      </p>
-    )}
-    <div className={cn("grid flex-1 gap-3", question.options.length > 2 ? "grid-cols-2" : "grid-cols-1")}>
-      {question.options.map((option, i) => {
-        const { bg, icon: Icon } = optionStyle(i)
-        return (
-          <button
-            key={i}
-            type="button"
-            disabled={answer !== undefined}
-            onClick={() => send({ _tag: "Answer", questionId: question.id, value: { _tag: "Choice", index: i } })}
-            className={cn(
-              "flex min-h-28 flex-col items-center justify-center gap-2 rounded-2xl p-3 text-lg font-bold text-white transition active:scale-95",
-              bg,
-              answer !== undefined && chosen !== i && "opacity-25",
-              chosen === i && "ring-4 ring-white",
-            )}
-          >
-            <Icon className="size-8 fill-white/30" />
-            {option}
-          </button>
-        )
-      })}
-    </div>
-  </>
-)
+}) => {
+  const [defused, setDefused] = useState<number[]>([])
+  const [expired] = useCleared(hit?.clearBy ?? 0, offset)
+  const bombed = (i: number) => bombSlots.includes(i) && !defused.includes(i) && !expired
+
+  return (
+    <>
+      {answer && (
+        <p className="flex items-center gap-2 font-semibold text-emerald-400">
+          <Lock className="size-4" /> Locked in. Watch the TV!
+        </p>
+      )}
+      <div className={cn("grid flex-1 gap-3", question.options.length > 2 ? "grid-cols-2" : "grid-cols-1")}>
+        {question.options.map((option, i) => {
+          const { bg, icon: Icon } = optionStyle(i)
+          return (
+            <div key={i} className="relative flex">
+              <button
+                type="button"
+                disabled={answer !== undefined}
+                onClick={() => send({ _tag: "Answer", questionId: question.id, value: { _tag: "Choice", index: i } })}
+                className={cn(
+                  "flex min-h-28 flex-1 flex-col items-center justify-center gap-2 rounded-2xl p-3 text-lg font-bold text-white transition active:scale-95",
+                  bg,
+                  answer !== undefined && chosen !== i && "opacity-25",
+                  chosen === i && "ring-4 ring-white",
+                )}
+              >
+                <Icon className="size-8 fill-white/30" />
+                {option}
+              </button>
+              {bombed(i) && (
+                <BombCover
+                  label={`Bomb on ${option}. Tap 3 times to defuse`}
+                  onDefused={() => setDefused((d) => [...d, i])}
+                />
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </>
+  )
+}

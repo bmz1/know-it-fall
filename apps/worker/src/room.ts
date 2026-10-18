@@ -10,7 +10,17 @@ import {
 } from "@kif/protocol"
 import { Effect } from "effect"
 import type { Env } from "./env.js"
-import { nextDeadline, setPresence, startGame, submitAnswer, submitVeto, submitVote, tick } from "./game.js"
+import {
+  nextDeadline,
+  setPresence,
+  startGame,
+  submitAnswer,
+  submitHold,
+  submitTarget,
+  submitVeto,
+  submitVote,
+  tick,
+} from "./game.js"
 import { countdownDue, forceStart, join, seat, setReady } from "./lobby.js"
 import { SAMPLE_SET } from "./sample-set.js"
 import { newRoom, STATE_VERSION, type RoomState } from "./state.js"
@@ -179,6 +189,12 @@ export class Room extends DurableObject<Env> {
           return yield* self.commit(yield* forceStart(state, yield* asPlayer, now))
         case "Answer":
           return yield* self.commit(yield* submitAnswer(state, yield* asPlayer, msg.questionId, msg.value, now, Math.random))
+        case "Target":
+          return yield* self.commit(
+            yield* submitTarget(state, yield* asPlayer, msg.targetId, msg.powerUp, now, Math.random),
+          )
+        case "Hold":
+          return yield* self.commit(yield* submitHold(state, yield* asPlayer, now, Math.random))
         case "Veto":
           return yield* self.commit(yield* submitVeto(state, yield* asPlayer, msg.categoryId, now))
         case "Vote":

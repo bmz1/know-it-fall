@@ -27,6 +27,7 @@ export const ClientMsg = Schema.Union([
   Schema.TaggedStruct("Veto", { categoryId: Schema.String }), // once per game: force this category through the vote
   Schema.TaggedStruct("Vote", { categoryId: Schema.String }),
   Schema.TaggedStruct("Target", { targetId: PlayerId, powerUp: PowerUp }),
+  Schema.TaggedStruct("Hold", {}), // keep this round's power-up for a later question
   Schema.TaggedStruct("Answer", { questionId: Schema.String, value: AnswerValue }),
   Schema.TaggedStruct("Ping", { clientTime: Schema.Number }),
 ])
@@ -58,7 +59,7 @@ export const PublicQuestion = Schema.Struct({
 export type PublicQuestion = typeof PublicQuestion.Type
 
 // The reveal walks these steps on short alarms; the TV renders the current one.
-export const RevealStep = Schema.Literals(["distribution", "correct", "order", "deltas"])
+export const RevealStep = Schema.Literals(["attacks", "distribution", "correct", "order", "deltas"])
 export type RevealStep = typeof RevealStep.Type
 
 /** One player's outcome for a question, in the order the DO received answers. */
@@ -92,6 +93,29 @@ const VoteStage = {
 
 const RoundEndStage = Schema.TaggedStruct("RoundEnd", { round: RoundNumber, deadline: Schema.Number })
 
+export const Attack = Schema.Struct({ from: PlayerId, target: PlayerId, effect: PowerUp })
+export type Attack = typeof Attack.Type
+
+/** What a hit phone must clear; it clears itself at `clearBy` (server time) at the latest. */
+export const Hit = Schema.Struct({ effect: PowerUp, from: PlayerId, clearBy: Schema.Number })
+export type Hit = typeof Hit.Type
+
+/** Enough to say what is coming during targeting, without the question itself. */
+export const QuestionTeaser = Schema.Struct({
+  kind: Schema.Literals(["mc", "tf", "number"]),
+  category: Schema.String,
+  index: Schema.Int,
+  count: Schema.Int,
+})
+export type QuestionTeaser = typeof QuestionTeaser.Type
+
+const TargetingStage = {
+  teaser: QuestionTeaser,
+  deadline: Schema.Number,
+  deciding: Schema.Array(PlayerId), // connected players still holding a power-up who haven't attacked or held
+  taken: Schema.Array(PlayerId), // already targeted this question; one effect per target
+}
+
 /** The correct answer as revealed: an option index, or the number for closest number. */
 const RevealedAnswer = {
   correctIndex: Schema.Int, // -1 for closest number
@@ -102,15 +126,18 @@ export const HostStage = Schema.Union([
   LobbyStage,
   Schema.TaggedStruct("Vote", VoteStage),
   RoundEndStage,
+  Schema.TaggedStruct("Targeting", TargetingStage),
   Schema.TaggedStruct("Answering", {
     question: PublicQuestion,
     deadline: Schema.Number,
     answered: Schema.Array(PlayerId),
+    hits: Schema.Array(Schema.Struct({ target: PlayerId, effect: PowerUp })), // the TV shows who is hit, not by whom
   }),
   Schema.TaggedStruct("Reveal", {
     question: PublicQuestion,
     step: RevealStep,
     deadline: Schema.Number,
+    attacks: Schema.Array(Attack),
     distribution: Schema.Array(Schema.Int), // answers per option; empty for closest number
     ...RevealedAnswer,
     results: Schema.Array(AnswerResult),
@@ -123,10 +150,12 @@ export const PlayerStage = Schema.Union([
   LobbyStage,
   Schema.TaggedStruct("Vote", { ...VoteStage, canVeto: Schema.Boolean }),
   RoundEndStage,
+  Schema.TaggedStruct("Targeting", TargetingStage),
   Schema.TaggedStruct("Answering", {
     question: PublicQuestion,
     deadline: Schema.Number,
     answer: Schema.optional(AnswerValue),
+    hit: Schema.optional(Hit),
   }),
   Schema.TaggedStruct("Reveal", {
     question: PublicQuestion,
@@ -161,9 +190,9 @@ export const ServerMsg = Schema.Union([
     roomCode: Schema.String,
     me: Schema.optional(PlayerSummary), // absent until this phone has joined
     players: Schema.Array(PlayerSummary),
+    powerUp: Schema.optional(PowerUp), // this round's power-up, until used
     stage: PlayerStage,
   }),
-  Schema.TaggedStruct("Hit", { effect: PowerUp, from: PlayerId, clearBy: Schema.Number }),
   Schema.TaggedStruct("Rejected", { reason: Schema.String }),
 ])
 export type ServerMsg = typeof ServerMsg.Type
@@ -183,6 +212,9 @@ export const MAX_NAME_LENGTH = 16
 export const MAX_AVATAR_BYTES = 100_000
 export const START_COUNTDOWN_MS = 3_000
 export const QUESTIONS_PER_ROUND = 6
+export const POWER_UPS = ["freeze", "gloop", "bomb"] as const
+export const FREEZE_TAPS = 10
+export const BOMB_TAPS = 3
 export const CATEGORY_ROUNDS = 3
 export const BALLOT_SIZE = 4
 

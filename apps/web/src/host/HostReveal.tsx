@@ -1,9 +1,10 @@
 import { Avatar } from "@/components/Avatar"
 import { formatNumber } from "@/components/format"
 import { optionStyle } from "@/components/options"
+import { POWER_UP_STYLES } from "@/components/powerups"
 import { cn } from "@/lib/utils"
 import type { HostStage, PlayerSummary } from "@kif/protocol"
-import { Check, X } from "lucide-react"
+import { ArrowRight, Check, X } from "lucide-react"
 import { QuestionHeader } from "./QuestionHeader"
 import { Scoreboard } from "./Scoreboard"
 
@@ -12,6 +13,38 @@ type Reveal = Extract<HostStage, { _tag: "Reveal" }>
 /** distribution → correct answer → answer order → score deltas, one step per alarm. */
 export const HostReveal = ({ stage, players }: { stage: Reveal; players: readonly PlayerSummary[] }) => {
   const byId = new Map(players.map((p) => [p.id, p]))
+
+  if (stage.step === "attacks") {
+    return (
+      <main className="flex min-h-svh flex-col gap-8 p-12">
+        <QuestionHeader question={stage.question} />
+        <h2 className="text-4xl font-black">Who hit whom</h2>
+        <ul className="flex flex-col gap-4">
+          {stage.attacks.map((a, i) => {
+            const from = byId.get(a.from)
+            const target = byId.get(a.target)
+            const { icon: Icon, name, color } = POWER_UP_STYLES[a.effect]
+            if (!from || !target) return null
+            return (
+              <li
+                key={`${a.from}-${a.target}`}
+                className="animate-in fade-in slide-in-from-left-8 flex items-center gap-6 rounded-2xl bg-card px-6 py-4 fill-mode-both"
+                style={{ animationDelay: `${i * 300}ms` }}
+              >
+                <Avatar player={from} className="size-20" />
+                <span className="w-48 truncate text-3xl font-bold">{from.name}</span>
+                <span className={cn("flex items-center gap-3 text-3xl font-black", color)}>
+                  <Icon className="size-12" /> {name} <ArrowRight className="size-10" />
+                </span>
+                <Avatar player={target} className="size-20" />
+                <span className="truncate text-3xl font-bold">{target.name}</span>
+              </li>
+            )
+          })}
+        </ul>
+      </main>
+    )
+  }
 
   if (stage.step === "deltas") {
     const deltas = new Map(stage.results.map((r) => [r.playerId, r.points]))

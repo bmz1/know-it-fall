@@ -3,6 +3,7 @@ import { Effect, Exit } from "effect"
 import { describe, expect, it } from "vitest"
 import {
   ANSWER_MS,
+  EFFECT_MS,
   nextDeadline,
   NUMBER_ANSWER_MS,
   REVEAL_STEPS,
@@ -10,8 +11,11 @@ import {
   setPresence,
   startGame,
   submitAnswer,
+  submitHold,
+  submitTarget,
   submitVeto,
   submitVote,
+  TARGETING_MS,
   tick,
   VOTE_MS,
   VOTE_RESULT_MS,
@@ -74,8 +78,10 @@ const opened = (s: RoomState) => at(s) - (question(s).kind === "number" ? NUMBER
 const answer = (s: RoomState, n: number, value: ReturnType<typeof choice | typeof guess>, time = opened(s) + n) =>
   run(submitAnswer(s, id(n), question(s).id, value, time, zero))
 
+/** Through the reveal and the next question's targeting (nobody attacks), to the next phase that waits on players. */
 const finishReveal = (s: RoomState) => {
-  for (let i = 0; i < REVEAL_STEPS.length; i++) s = advance(s)
+  while (s.phase._tag === "Reveal") s = advance(s)
+  while (s.phase._tag === "Targeting") s = advance(s)
   return s
 }
 
@@ -170,7 +176,7 @@ describe("vote", () => {
     s = advance(s) // nobody voted: random tie among all → the first
     expect(s.phase).toMatchObject({ _tag: "Vote", winner: a })
     s = advance(s)
-    expect(s.phase).toMatchObject({ _tag: "Answering", round: 1, q: 0 })
+    expect(s.phase).toMatchObject({ _tag: "Targeting", round: 1, q: 0 })
     expect(s.game?.category.id).toBe(a)
   })
 })
@@ -210,6 +216,110 @@ describe("veto", () => {
   })
 })
 
+describe("power-ups", () => {
+  /** The first targeting phase of round 1; with random → 0 everyone holds a freeze. */
+  const targeting = (n: number) => {
+    let s = startGame(lobby(n), SET, 1000, zero)
+    while (s.phase._tag !== "Targeting") s = advance(s)
+    return s
+  }
+  const t = (s: RoomState) => at(s) - TARGETING_MS + 100
+
+  it("hands everyone one random power-up when the round's vote opens", () => {
+    const s = startGame(lobby(3), SET, 1000, () => 0.7)
+    expect(s.game?.powerUps).toEqual({ [id(1)]: "bomb", [id(2)]: "bomb", [id(3)]: "bomb" })
+    expect(playerView(s, id(1)).powerUp).toBe("bomb")
+  })
+
+  it("opens each question with 5s of targeting while anyone holds one", () => {
+    const s = targeting(3)
+    expect(s.phase).toMatchObject({ _tag: "Targeting", q: 0 })
+    expect(at(s) - t(s)).toBe(TARGETING_MS - 100)
+    expect(hostView(s).stage).toMatchObject({ _tag: "Targeting", teaser: { kind: "mc", index: 0, count: 6 } })
+    expect(JSON.stringify(playerView(s, id(1)).stage)).not.toMatch(/prompt|options/)
+  })
+
+  it("spends the power-up on a hit; one effect per target, and a bounced attacker keeps theirs", () => {
+    let s = targeting(3)
+    s = run(submitTarget(s, id(1), id(3), "freeze", t(s), zero))
+    expect(s.game?.powerUps[id(1)]).toBeUndefined()
+    expect(s.game?.attacks).toEqual([{ from: id(1), target: id(3), effect: "freeze" }])
+    expect(rejected(submitTarget(s, id(2), id(3), "freeze", t(s), zero))).toBe(true)
+    expect(s.game?.powerUps[id(2)]).toBe("freeze")
+    expect(rejected(submitTarget(s, id(2), id(2), "freeze", t(s), zero))).toBe(true) // not yourself
+    expect(rejected(submitTarget(s, id(2), id(1), "bomb", t(s), zero))).toBe(true) // not one you hold
+    expect(rejected(submitTarget(s, id(1), id(2), "freeze", t(s), zero))).toBe(true) // already spent
+  })
+
+  it("ends targeting early once every connected holder attacked or held", () => {
+    let s = targeting(3)
+    s = run(submitTarget(s, id(1), id(2), "freeze", t(s), zero))
+    s = run(submitHold(s, id(2), t(s), zero))
+    expect(s.phase._tag).toBe("Targeting")
+    s = setPresence(s, id(3), false, t(s), zero)
+    expect(s.phase).toMatchObject({ _tag: "Answering", q: 0 })
+  })
+
+  it("lets a held power-up be used on a later question", () => {
+    let s = targeting(2)
+    s = run(submitHold(s, id(1), t(s), zero))
+    s = run(submitHold(s, id(2), t(s), zero))
+    expect(s.phase._tag).toBe("Answering")
+    s = advance(s) // reveal
+    while (s.phase._tag === "Reveal") s = advance(s)
+    expect(s.phase).toMatchObject({ _tag: "Targeting", q: 1 })
+    expect(run(submitTarget(s, id(1), id(2), "freeze", t(s), zero)).game?.attacks).toHaveLength(1)
+  })
+
+  it("skips targeting once nobody holds a power-up", () => {
+    let s = targeting(2)
+    s = run(submitTarget(s, id(1), id(2), "freeze", t(s), zero))
+    s = run(submitTarget(s, id(2), id(1), "freeze", t(s), zero))
+    s = advance(s)
+    while (s.phase._tag === "Reveal") s = advance(s)
+    expect(s.phase).toMatchObject({ _tag: "Answering", q: 1 })
+  })
+
+  it("tells the target who hit them and when it clears; the TV only sees who is hit", () => {
+    let s = targeting(3)
+    s = run(submitTarget(s, id(1), id(2), "freeze", t(s), zero))
+    s = advance(s)
+    const openedAt = s.phase._tag === "Answering" ? s.phase.openedAt : 0
+    expect(playerView(s, id(2)).stage).toMatchObject({
+      _tag: "Answering",
+      hit: { effect: "freeze", from: id(1), clearBy: openedAt + EFFECT_MS },
+    })
+    expect(playerView(s, id(3)).stage).not.toHaveProperty("hit")
+    expect(hostView(s).stage).toMatchObject({ hits: [{ target: id(2), effect: "freeze" }] })
+    expect(JSON.stringify(hostView(s).stage)).not.toMatch(/"from"/)
+  })
+
+  it("starts the reveal with the attacks, only when there were any", () => {
+    let s = targeting(2)
+    s = run(submitTarget(s, id(1), id(2), "freeze", t(s), zero))
+    s = advance(advance(s))
+    expect(hostView(s).stage).toMatchObject({
+      _tag: "Reveal",
+      step: "attacks",
+      attacks: [{ from: id(1), target: id(2), effect: "freeze" }],
+    })
+    s = finishReveal(s)
+    s = advance(s)
+    expect(s.phase).toMatchObject({ _tag: "Reveal", step: "distribution" })
+  })
+
+  it("expires unused power-ups at the round's end and deals new ones next round", () => {
+    let s = targeting(2)
+    for (let q = 0; q < 6; q++) s = finishReveal(advance(finishReveal(s)))
+    while (s.phase._tag !== "RoundEnd") s = advance(s)
+    expect(s.game?.powerUps).toEqual({})
+    expect(playerView(s, id(1))).not.toHaveProperty("powerUp")
+    s = advance(s)
+    expect(s.phase).toMatchObject({ _tag: "Vote", round: 2 })
+    expect(Object.keys(s.game?.powerUps ?? {})).toHaveLength(2)
+  })
+})
+
 describe("question loop", () => {
   it("validates answers", () => {
     const s = started(3)
@@ -234,12 +344,12 @@ describe("question loop", () => {
   it("walks the reveal steps, then opens the next question", () => {
     let s = advance(started(2))
     const steps = []
-    for (let i = 0; i < REVEAL_STEPS.length; i++) {
-      if (s.phase._tag === "Reveal") steps.push(s.phase.step)
+    while (s.phase._tag === "Reveal") {
+      steps.push(s.phase.step)
       s = advance(s)
     }
     expect(steps).toEqual(["distribution", "correct", "order", "deltas"])
-    expect(s.phase).toMatchObject({ _tag: "Answering", q: 1 })
+    expect(s.phase).toMatchObject({ _tag: "Targeting", q: 1 })
     expect(s.game?.answers).toEqual({})
   })
 
@@ -306,8 +416,8 @@ describe("views", () => {
     let s = started(3)
     s = answer(answer(answer(s, 1, choice(0)), 2, choice(0)), 3, choice(1))
     expect(hostView(s).stage).toMatchObject({ _tag: "Reveal", distribution: [2, 1, 0, 0], correctIndex: 2 })
-    for (let q = 0; q < 4; q++) s = finishReveal(advance(s))
     s = finishReveal(s)
+    for (let q = 1; q < 5; q++) s = finishReveal(advance(s))
     expect(question(s).kind).toBe("number")
     s = advance(s)
     expect(hostView(s).stage).toMatchObject({ _tag: "Reveal", distribution: [], correctIndex: -1, answer: 50 })
