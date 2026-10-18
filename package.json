@@ -1,0 +1,16 @@
+{
+  "name": "know-it-fall",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @kif/worker --filter @kif/web dev",
+    "build": "pnpm --filter @kif/web build",
+    "deploy": "pnpm build && pnpm --filter @kif/worker run deploy",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}
