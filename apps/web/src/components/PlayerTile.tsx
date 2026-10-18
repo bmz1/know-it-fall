@@ -4,7 +4,15 @@ import { avatarUrl } from "@/room"
 import type { PlayerSummary } from "@kif/protocol"
 import { Crown, WifiOff } from "lucide-react"
 
-export const PlayerTile = ({ player, size = "md" }: { player: PlayerSummary; size?: "md" | "lg" }) => (
+export const PlayerTile = ({
+  player,
+  size = "md",
+  showReady = true,
+}: {
+  player: PlayerSummary
+  size?: "md" | "lg"
+  showReady?: boolean
+}) => (
   <div className={cn("flex flex-col items-center gap-2", !player.connected && "opacity-40")}>
     <div className="relative">
       <img
@@ -18,11 +26,13 @@ export const PlayerTile = ({ player, size = "md" }: { player: PlayerSummary; siz
       {!player.connected && <WifiOff className="absolute -bottom-2 -right-2 size-6" aria-label="Disconnected" />}
     </div>
     <span className={cn("max-w-full truncate font-semibold", size === "lg" ? "text-2xl" : "text-sm")}>{player.name}</span>
-    <Badge
-      variant={player.ready ? "default" : "outline"}
-      className={cn(player.ready && "bg-emerald-500 text-white", size === "lg" && "text-base")}
-    >
-      {player.ready ? "Ready" : "Not ready"}
-    </Badge>
+    {showReady && (
+      <Badge
+        variant={player.ready ? "default" : "outline"}
+        className={cn(player.ready && "bg-emerald-500 text-white", size === "lg" && "text-base")}
+      >
+        {player.ready ? "Ready" : "Not ready"}
+      </Badge>
+    )}
   </div>
 )

@@ -1,0 +1,149 @@
+import {
+  correctIndexOf,
+  optionsOf,
+  type HostStage,
+  type PlayerId,
+  type PlayerStage,
+  type PlayerSummary,
+  type PublicQuestion,
+  type RevealStep,
+  type ServerMsg,
+} from "@kif/protocol"
+import { currentQuestion, REVEAL_STEPS } from "./game.js"
+import { vipId } from "./lobby.js"
+import type { Player, RoomState } from "./state.js"
+
+// Pure functions of the room state. The correct answer never reaches a phone
+// before the Reveal phase.
+
+const stepIndex = (step: RevealStep) => REVEAL_STEPS.findIndex(([s]) => s === step)
+
+/** Scores already include the open question's points; hide them until the "deltas" step. */
+const shownScore = (state: RoomState, id: PlayerId): number => {
+  const { game, phase } = state
+  if (!game) return 0
+  const score = game.scores[id] ?? 0
+  if (phase._tag !== "Reveal" || stepIndex(phase.step) >= stepIndex("deltas")) return score
+  return score - (game.results.find((r) => r.playerId === id)?.points ?? 0)
+}
+
+const summary = (state: RoomState, p: Player): PlayerSummary => ({
+  id: p.id,
+  name: p.name,
+  avatarKey: p.avatarKey,
+  connected: p.connected,
+  ready: p.ready,
+  vip: vipId(state) === p.id,
+  score: shownScore(state, p.id),
+})
+
+const publicQuestion = (state: RoomState): PublicQuestion | undefined => {
+  const { phase, game } = state
+  const q = currentQuestion(state)
+  if (!q || !game || !("q" in phase)) return undefined
+  return {
+    id: q.id,
+    kind: q.kind,
+    prompt: q.prompt,
+    options: [...optionsOf(q)],
+    category: game.category.name,
+    index: phase.q,
+    count: game.questions.length,
+  }
+}
+
+const correctIndex = (state: RoomState) => {
+  const q = currentQuestion(state)
+  return q && q.kind !== "number" ? correctIndexOf(q) : -1
+}
+
+const hostStage = (state: RoomState): HostStage => {
+  const { phase, game } = state
+  const question = publicQuestion(state)
+  switch (phase._tag) {
+    case "Lobby":
+      return { _tag: "Lobby", ...(phase.countdownDeadline !== null ? { countdownDeadline: phase.countdownDeadline } : {}) }
+    case "Answering":
+      if (!question || !game) break
+      return {
+        _tag: "Answering",
+        question,
+        deadline: phase.deadline,
+        answered: Object.keys(game.answers) as PlayerId[],
+      }
+    case "Reveal": {
+      if (!question || !game) break
+      const distribution = question.options.map(() => 0)
+      for (const r of game.results) {
+        if (r.value._tag === "Choice" && distribution[r.value.index] !== undefined) distribution[r.value.index]!++
+      }
+      return {
+        _tag: "Reveal",
+        question,
+        step: phase.step,
+        deadline: phase.deadline,
+        distribution,
+        correctIndex: correctIndex(state),
+        results: game.results,
+      }
+    }
+  }
+  return { _tag: "Results" }
+}
+
+const playerStage = (state: RoomState, id: PlayerId): PlayerStage => {
+  const { phase, game } = state
+  const question = publicQuestion(state)
+  const answer = game?.answers[id]?.value
+  switch (phase._tag) {
+    case "Lobby":
+      return { _tag: "Lobby", ...(phase.countdownDeadline !== null ? { countdownDeadline: phase.countdownDeadline } : {}) }
+    case "Answering":
+      if (!question) break
+      return { _tag: "Answering", question, deadline: phase.deadline, ...(answer ? { answer } : {}) }
+    case "Reveal": {
+      if (!question || !game) break
+      const mine = game.results.find((r) => r.playerId === id)
+      const revealed = stepIndex(phase.step) >= stepIndex("correct")
+      return {
+        _tag: "Reveal",
+        question,
+        step: phase.step,
+        deadline: phase.deadline,
+        ...(answer ? { answer } : {}),
+        ...(revealed
+          ? {
+              result: {
+                correct: mine?.correct ?? false,
+                rank: mine?.rank ?? 0,
+                points: mine?.points ?? 0,
+                correctIndex: correctIndex(state),
+              },
+            }
+          : {}),
+      }
+    }
+  }
+  return { _tag: "Results" }
+}
+
+export type HostView = Extract<ServerMsg, { _tag: "HostView" }>
+export type PlayerView = Extract<ServerMsg, { _tag: "PlayerView" }>
+
+export const hostView = (state: RoomState): HostView => ({
+  _tag: "HostView",
+  roomCode: state.code,
+  players: state.players.map((p) => summary(state, p)),
+  stage: hostStage(state),
+})
+
+export const playerView = (state: RoomState, id: PlayerId): PlayerView => {
+  const me = state.players.find((p) => p.id === id)
+  return {
+    _tag: "PlayerView",
+    roomCode: state.code,
+    players: state.players.map((p) => summary(state, p)),
+    ...(me ? { me: summary(state, me) } : {}),
+    stage: playerStage(state, id),
+  }
+}

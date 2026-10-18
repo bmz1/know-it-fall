@@ -1,0 +1,51 @@
+import { Avatar } from "@/components/Avatar"
+import { optionStyle } from "@/components/options"
+import { TimerBar } from "@/components/TimerBar"
+import { cn } from "@/lib/utils"
+import type { HostStage, PlayerSummary } from "@kif/protocol"
+import { Check } from "lucide-react"
+import { QuestionHeader } from "./QuestionHeader"
+
+type Answering = Extract<HostStage, { _tag: "Answering" }>
+
+export const HostAnswering = ({
+  stage,
+  players,
+  offset,
+}: {
+  stage: Answering
+  players: readonly PlayerSummary[]
+  offset: number
+}) => (
+  <main className="flex min-h-svh flex-col gap-10 p-12">
+    <QuestionHeader question={stage.question} />
+    <TimerBar key={stage.question.id} deadline={stage.deadline} offset={offset} />
+    <div className="grid flex-1 grid-cols-2 gap-6">
+      {stage.question.options.map((option, i) => {
+        const { bg, icon: Icon } = optionStyle(i)
+        return (
+          <div key={i} className={cn("flex items-center gap-6 rounded-3xl px-10 text-5xl font-bold text-white", bg)}>
+            <Icon className="size-14 shrink-0 fill-white/30" />
+            {option}
+          </div>
+        )
+      })}
+    </div>
+    <footer className="flex flex-wrap justify-center gap-6">
+      {players.map((p) => {
+        const done = stage.answered.includes(p.id)
+        return (
+          <div key={p.id} className="flex flex-col items-center gap-1">
+            <div className="relative">
+              <Avatar player={p} className={cn("size-20 transition", !done && "grayscale")} />
+              {done && (
+                <Check className="absolute -right-2 -bottom-2 size-8 rounded-full bg-emerald-500 p-1 text-white" />
+              )}
+            </div>
+            <span className="text-lg font-medium">{p.name}</span>
+          </div>
+        )
+      })}
+    </footer>
+  </main>
+)

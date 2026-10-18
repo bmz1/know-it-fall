@@ -1,0 +1,61 @@
+import { Schema } from "effect"
+
+// Authored content. D1 stores `prompt` in a column and the rest of each kind's
+// fields as the JSON payload; in memory a question is one flat struct.
+
+export const McQuestion = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literal("mc"),
+  prompt: Schema.String,
+  options: Schema.Array(Schema.String).check(Schema.isMinLength(2), Schema.isMaxLength(4)),
+  correct: Schema.Int,
+})
+export type McQuestion = typeof McQuestion.Type
+
+export const TfQuestion = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literal("tf"),
+  prompt: Schema.String,
+  correct: Schema.Boolean,
+})
+export type TfQuestion = typeof TfQuestion.Type
+
+export const NumberQuestion = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literal("number"),
+  prompt: Schema.String,
+  answer: Schema.Finite,
+  min: Schema.Finite,
+  max: Schema.Finite,
+  unit: Schema.optional(Schema.String),
+})
+export type NumberQuestion = typeof NumberQuestion.Type
+
+export const Question = Schema.Union([McQuestion, TfQuestion, NumberQuestion])
+export type Question = typeof Question.Type
+export type QuestionKind = Question["kind"]
+
+export const Category = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  questions: Schema.Array(Question),
+})
+export type Category = typeof Category.Type
+
+export const GameSet = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  categories: Schema.Array(Category),
+  race: Schema.Array(McQuestion),
+})
+export type GameSet = typeof GameSet.Type
+
+/** T/F is answered like a two-option MC: index 0 is "True", 1 is "False". */
+export const TF_OPTIONS = ["True", "False"] as const
+
+/** The options a phone shows for a choice question; empty for closest number. */
+export const optionsOf = (q: Question): readonly string[] =>
+  q.kind === "mc" ? q.options : q.kind === "tf" ? TF_OPTIONS : []
+
+/** Index of the correct option for choice questions. */
+export const correctIndexOf = (q: McQuestion | TfQuestion): number => (q.kind === "mc" ? q.correct : q.correct ? 0 : 1)

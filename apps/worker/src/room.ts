@@ -10,19 +10,11 @@ import {
 } from "@kif/protocol"
 import { Effect } from "effect"
 import type { Env } from "./env.js"
-import {
-  forceStart,
-  hostView,
-  join,
-  newRoom,
-  nextDeadline,
-  playerView,
-  seat,
-  setConnected,
-  setReady,
-  tick,
-  type RoomState,
-} from "./lobby.js"
+import { nextDeadline, setPresence, startGame, submitAnswer, tick } from "./game.js"
+import { countdownDue, forceStart, join, seat, setReady } from "./lobby.js"
+import { SAMPLE_SET } from "./sample-set.js"
+import { newRoom, type RoomState } from "./state.js"
+import { hostView, playerView } from "./views.js"
 
 // Stored on each socket with serializeAttachment so it survives hibernation.
 interface Attachment {
@@ -125,7 +117,10 @@ export class Room extends DurableObject<Env> {
     await Effect.runPromise(
       Effect.gen(function* () {
         const state = yield* self.load
-        if (state) yield* self.commit(tick(state, Date.now()))
+        if (!state) return
+        const now = Date.now()
+        // The set is hardcoded until authoring lands (milestone 7); then this loads it from D1.
+        yield* self.commit(countdownDue(state, now) ? startGame(state, SAMPLE_SET, now, Math.random) : tick(state, now))
       }),
     )
   }
@@ -142,7 +137,7 @@ export class Room extends DurableObject<Env> {
     await Effect.runPromise(
       Effect.gen(function* () {
         const state = yield* self.load
-        if (state) yield* self.commit(setConnected(state, playerId, false, Date.now()))
+        if (state) yield* self.commit(setPresence(state, playerId, false, Date.now()))
       }),
     )
   }
@@ -173,7 +168,7 @@ export class Room extends DurableObject<Env> {
           }
           ws.serializeAttachment({ role: "player", playerId: seated.playerId } satisfies Attachment)
           send(ws, { _tag: "Welcome", playerId: seated.playerId, token: seated.token })
-          return yield* self.commit(setConnected(seated.state, seated.playerId, true, now))
+          return yield* self.commit(setPresence(seated.state, seated.playerId, true, now))
         }
         case "Join":
           return yield* self.commit(yield* join(state, yield* asPlayer, msg.name, msg.avatarKey, now))
@@ -181,6 +176,8 @@ export class Room extends DurableObject<Env> {
           return yield* self.commit(yield* setReady(state, yield* asPlayer, msg.ready, now))
         case "ForceStart":
           return yield* self.commit(yield* forceStart(state, yield* asPlayer, now))
+        case "Answer":
+          return yield* self.commit(yield* submitAnswer(state, yield* asPlayer, msg.questionId, msg.value, now))
         default:
           return yield* Effect.fail({ reason: `${msg._tag} is not implemented yet` })
       }

@@ -1,56 +1,11 @@
-import {
-  avatarKey,
-  MAX_NAME_LENGTH,
-  MAX_PLAYERS,
-  MIN_PLAYERS,
-  START_COUNTDOWN_MS,
-  type PlayerId,
-  type PlayerSummary,
-  type ServerMsg,
-} from "@kif/protocol"
-import { Data, Effect } from "effect"
-
-export interface Player {
-  id: PlayerId
-  name: string
-  avatarKey: string
-  ready: boolean
-  connected: boolean
-}
-
-export type Phase =
-  | { _tag: "Lobby"; countdownDeadline: number | null; forced: boolean }
-  | { _tag: "Intro" } // placeholder until the question loop (milestone 3)
-
-export interface RoomState {
-  code: string
-  createdAt: number
-  phase: Phase
-  /** Joined players in join order; the order decides who is VIP. */
-  players: Player[]
-  /** Reconnect token → player id, for every phone that said Hello, joined or not. */
-  seats: Record<string, PlayerId>
-}
-
-/** Sent back to the client as `Rejected`; the state is left unchanged. */
-export class Rejection extends Data.TaggedError("Rejection")<{ reason: string }> {}
-
-const reject = (reason: string) => Effect.fail(new Rejection({ reason }))
+import { avatarKey, MAX_NAME_LENGTH, MAX_PLAYERS, MIN_PLAYERS, START_COUNTDOWN_MS, type PlayerId } from "@kif/protocol"
+import { Effect } from "effect"
+import { connectedPlayers, reject, type Player, type Rejection, type RoomState } from "./state.js"
 
 const MAX_SEATS = 64
 
-export const newRoom = (code: string, now: number): RoomState => ({
-  code,
-  createdAt: now,
-  phase: { _tag: "Lobby", countdownDeadline: null, forced: false },
-  players: [],
-  seats: {},
-})
-
 /** VIP is the earliest joiner who is still connected, so it passes on if they leave. */
 export const vipId = (state: RoomState): PlayerId | undefined => state.players.find((p) => p.connected)?.id
-
-const connectedPlayers = (state: RoomState) => state.players.filter((p) => p.connected)
 
 /**
  * Starts the countdown once every connected player is ready, and cancels it
@@ -142,49 +97,6 @@ export const setConnected = (state: RoomState, id: PlayerId, connected: boolean,
     ? syncCountdown(updatePlayer(state, id, (p) => ({ ...p, connected })), now)
     : state
 
-/** Alarm handler: advance whatever timed phase has run out. */
-export const tick = (state: RoomState, now: number): RoomState => {
-  const { phase } = state
-  if (phase._tag === "Lobby" && phase.countdownDeadline !== null && now >= phase.countdownDeadline) {
-    return { ...state, phase: { _tag: "Intro" } }
-  }
-  return state
-}
-
-/** The next time the alarm must fire, if any. */
-export const nextDeadline = (state: RoomState): number | null =>
-  state.phase._tag === "Lobby" ? state.phase.countdownDeadline : null
-
-const summary = (state: RoomState, p: Player): PlayerSummary => ({
-  id: p.id,
-  name: p.name,
-  avatarKey: p.avatarKey,
-  connected: p.connected,
-  ready: p.ready,
-  vip: vipId(state) === p.id,
-})
-
-const countdown = (state: RoomState) =>
-  state.phase._tag === "Lobby" && state.phase.countdownDeadline !== null
-    ? { countdownDeadline: state.phase.countdownDeadline }
-    : {}
-
-export const hostView = (state: RoomState): ServerMsg => ({
-  _tag: "HostView",
-  roomCode: state.code,
-  phase: state.phase._tag,
-  players: state.players.map((p) => summary(state, p)),
-  ...countdown(state),
-})
-
-export const playerView = (state: RoomState, id: PlayerId): ServerMsg => {
-  const me = state.players.find((p) => p.id === id)
-  return {
-    _tag: "PlayerView",
-    roomCode: state.code,
-    phase: state.phase._tag,
-    players: state.players.map((p) => summary(state, p)),
-    ...(me ? { me: summary(state, me) } : {}),
-    ...countdown(state),
-  }
-}
+/** True once the start countdown has run out and the game should begin. */
+export const countdownDue = (state: RoomState, now: number) =>
+  state.phase._tag === "Lobby" && state.phase.countdownDeadline !== null && now >= state.phase.countdownDeadline

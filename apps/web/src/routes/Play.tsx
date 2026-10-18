@@ -5,6 +5,9 @@ import { PlayerTile } from "@/components/PlayerTile"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { PlayAnswering } from "@/play/PlayAnswering"
+import { PlayResults } from "@/play/PlayResults"
+import { PlayReveal } from "@/play/PlayReveal"
 import { useRoom, type PlayerView } from "@/room"
 import { MAX_AVATAR_BYTES, MAX_NAME_LENGTH, MIN_PLAYERS, type ClientMsg } from "@kif/protocol"
 import { Loader2 } from "lucide-react"
@@ -26,14 +29,20 @@ const PlayScreen = ({ code }: { code: string }) => {
       </header>
       {!view || !me ? (
         <Loader2 className="mx-auto mt-24 size-10 animate-spin text-muted-foreground" aria-label="Connecting" />
-      ) : view.phase === "Intro" ? (
-        <Starting />
+      ) : view.stage._tag !== "Lobby" && !view.me ? (
+        <p className="mt-24 text-center text-muted-foreground">This game has already started.</p>
+      ) : view.stage._tag === "Answering" ? (
+        <PlayAnswering stage={view.stage} offset={offset} send={send} />
+      ) : view.stage._tag === "Reveal" ? (
+        <PlayReveal stage={view.stage} />
+      ) : view.stage._tag === "Results" ? (
+        <PlayResults view={view} />
       ) : view.me ? (
         <Lobby view={view} send={send} />
       ) : (
         <JoinForm code={code} token={me.token} send={send} />
       )}
-      <Countdown deadline={view?.countdownDeadline} offset={offset} />
+      {view?.stage._tag === "Lobby" && <Countdown deadline={view.stage.countdownDeadline} offset={offset} />}
     </main>
   )
 }
@@ -127,7 +136,7 @@ const Lobby = ({ view, send }: { view: PlayerView; send: (msg: ClientMsg) => voi
             <Button
               variant="outline"
               className="w-full"
-              disabled={connected < MIN_PLAYERS || view.countdownDeadline !== undefined}
+              disabled={connected < MIN_PLAYERS || (view.stage._tag === "Lobby" && view.stage.countdownDeadline !== undefined)}
               onClick={() => send({ _tag: "ForceStart" })}
             >
               Start the game
@@ -145,10 +154,3 @@ const Lobby = ({ view, send }: { view: PlayerView; send: (msg: ClientMsg) => voi
     </div>
   )
 }
-
-const Starting = () => (
-  <div className="mt-24 flex flex-col items-center gap-3 text-center">
-    <p className="text-4xl font-black">Look at the TV!</p>
-    <p className="text-muted-foreground">The game is starting.</p>
-  </div>
-)

@@ -1,7 +1,10 @@
 import { avatarKey, START_COUNTDOWN_MS, type PlayerId } from "@kif/protocol"
 import { Effect, Exit } from "effect"
 import { describe, expect, it } from "vitest"
-import { forceStart, join, newRoom, nextDeadline, seat, setConnected, setReady, tick, vipId, type RoomState } from "./lobby.js"
+import { nextDeadline, startGame } from "./game.js"
+import { countdownDue, forceStart, join, seat, setConnected, setReady, vipId } from "./lobby.js"
+import { SAMPLE_SET } from "./sample-set.js"
+import { newRoom, type RoomState } from "./state.js"
 
 const id = (n: number) => `p${n}` as PlayerId
 const run = <A, E>(e: Effect.Effect<A, E>) => Effect.runSync(e)
@@ -32,8 +35,8 @@ describe("seat", () => {
   })
 
   it("refuses new phones once the game started, but lets old ones back in", () => {
-    const s = tick(run(forceStart(withPlayers(2), id(1), 0)), START_COUNTDOWN_MS)
-    expect(s.phase._tag).toBe("Intro")
+    const s = startGame(run(forceStart(withPlayers(2), id(1), 0)), SAMPLE_SET, START_COUNTDOWN_MS, () => 0)
+    expect(s.phase._tag).toBe("Answering")
     expect(rejected(seat(s, undefined, { id: id(9), token: "t9" }))).toBe(true)
     expect(run(seat(s, "t2", { id: id(9), token: "t9" })).playerId).toBe(id(2))
   })
@@ -99,12 +102,10 @@ describe("countdown", () => {
     expect(deadline(s)).toBeNull()
   })
 
-  it("moves to Intro only once the deadline has passed", () => {
-    let s = run(setReady(run(setReady(withPlayers(2), id(1), true, 0)), id(2), true, 0))
-    expect(tick(s, START_COUNTDOWN_MS - 1).phase._tag).toBe("Lobby")
-    s = tick(s, START_COUNTDOWN_MS)
-    expect(s.phase._tag).toBe("Intro")
-    expect(nextDeadline(s)).toBeNull()
+  it("is due only once the deadline has passed", () => {
+    const s = run(setReady(run(setReady(withPlayers(2), id(1), true, 0)), id(2), true, 0))
+    expect(countdownDue(s, START_COUNTDOWN_MS - 1)).toBe(false)
+    expect(countdownDue(s, START_COUNTDOWN_MS)).toBe(true)
   })
 })
 

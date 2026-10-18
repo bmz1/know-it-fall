@@ -1,5 +1,7 @@
 import { Schema } from "effect"
 
+export * from "./set.js"
+
 export const PowerUp = Schema.Literals(["freeze", "gloop", "bomb"])
 export type PowerUp = typeof PowerUp.Type
 
@@ -30,23 +32,6 @@ export const ClientMsg = Schema.Union([
 ])
 export type ClientMsg = typeof ClientMsg.Type
 
-// Views grow with each milestone; for now they only describe the lobby.
-// "Intro" is a placeholder for where the game goes after the countdown until
-// the question loop lands (milestone 3).
-export const PhaseTag = Schema.Literals([
-  "Lobby",
-  "Intro",
-  "Veto",
-  "Vote",
-  "Targeting",
-  "Answering",
-  "Reveal",
-  "RoundEnd",
-  "Run",
-  "Results",
-])
-export type PhaseTag = typeof PhaseTag.Type
-
 export const PlayerSummary = Schema.Struct({
   id: PlayerId,
   name: Schema.String,
@@ -54,8 +39,79 @@ export const PlayerSummary = Schema.Struct({
   connected: Schema.Boolean,
   ready: Schema.Boolean,
   vip: Schema.Boolean,
+  score: Schema.Number, // as the TV should show it: a question's points land at the "deltas" reveal step
 })
 export type PlayerSummary = typeof PlayerSummary.Type
+
+/** A question as phones and the TV see it while it is open: no answer in it. */
+export const PublicQuestion = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literals(["mc", "tf", "number"]),
+  prompt: Schema.String,
+  options: Schema.Array(Schema.String), // empty for closest number
+  category: Schema.String,
+  index: Schema.Int, // 0-based within the round
+  count: Schema.Int,
+})
+export type PublicQuestion = typeof PublicQuestion.Type
+
+// The reveal walks these steps on short alarms; the TV renders the current one.
+export const RevealStep = Schema.Literals(["distribution", "correct", "order", "deltas"])
+export type RevealStep = typeof RevealStep.Type
+
+/** One player's outcome for a question, in the order the DO received answers. */
+export const AnswerResult = Schema.Struct({
+  playerId: PlayerId,
+  value: AnswerValue,
+  correct: Schema.Boolean,
+  rank: Schema.Int, // 1-based position among correct answers; 0 if wrong
+  points: Schema.Number,
+})
+export type AnswerResult = typeof AnswerResult.Type
+
+const LobbyStage = Schema.TaggedStruct("Lobby", {
+  countdownDeadline: Schema.optional(Schema.Number), // server time; set while the start countdown runs
+})
+
+export const HostStage = Schema.Union([
+  LobbyStage,
+  Schema.TaggedStruct("Answering", {
+    question: PublicQuestion,
+    deadline: Schema.Number,
+    answered: Schema.Array(PlayerId),
+  }),
+  Schema.TaggedStruct("Reveal", {
+    question: PublicQuestion,
+    step: RevealStep,
+    deadline: Schema.Number,
+    distribution: Schema.Array(Schema.Int), // answers per option
+    correctIndex: Schema.Int,
+    results: Schema.Array(AnswerResult),
+  }),
+  Schema.TaggedStruct("Results", {}),
+])
+export type HostStage = typeof HostStage.Type
+
+export const PlayerStage = Schema.Union([
+  LobbyStage,
+  Schema.TaggedStruct("Answering", {
+    question: PublicQuestion,
+    deadline: Schema.Number,
+    answer: Schema.optional(AnswerValue),
+  }),
+  Schema.TaggedStruct("Reveal", {
+    question: PublicQuestion,
+    step: RevealStep,
+    deadline: Schema.Number,
+    answer: Schema.optional(AnswerValue),
+    // Only from the "correct" step on, so the phone can't spoil the TV.
+    result: Schema.optional(
+      Schema.Struct({ correct: Schema.Boolean, rank: Schema.Int, points: Schema.Number, correctIndex: Schema.Int }),
+    ),
+  }),
+  Schema.TaggedStruct("Results", {}),
+])
+export type PlayerStage = typeof PlayerStage.Type
 
 // DO → phone or host
 export const ServerMsg = Schema.Union([
@@ -63,16 +119,14 @@ export const ServerMsg = Schema.Union([
   Schema.TaggedStruct("Pong", { clientTime: Schema.Number, serverTime: Schema.Number }),
   Schema.TaggedStruct("HostView", {
     roomCode: Schema.String,
-    phase: PhaseTag,
     players: Schema.Array(PlayerSummary),
-    countdownDeadline: Schema.optional(Schema.Number), // server time; set while the start countdown runs
+    stage: HostStage,
   }),
   Schema.TaggedStruct("PlayerView", {
     roomCode: Schema.String,
-    phase: PhaseTag,
     me: Schema.optional(PlayerSummary), // absent until this phone has joined
     players: Schema.Array(PlayerSummary),
-    countdownDeadline: Schema.optional(Schema.Number),
+    stage: PlayerStage,
   }),
   Schema.TaggedStruct("Hit", { effect: PowerUp, from: PlayerId, clearBy: Schema.Number }),
   Schema.TaggedStruct("Rejected", { reason: Schema.String }),
@@ -93,6 +147,7 @@ export const MAX_PLAYERS = 10
 export const MAX_NAME_LENGTH = 16
 export const MAX_AVATAR_BYTES = 100_000
 export const START_COUNTDOWN_MS = 3_000
+export const QUESTIONS_PER_ROUND = 6
 
 // R2 key for a player's avatar (PNG drawing or JPEG selfie); served by the Worker at /api/avatars/<key>.
 export const avatarKey = (roomCode: string, playerId: string) => `rooms/${roomCode}/${playerId}`
