@@ -154,7 +154,7 @@ type Phase =
   | { _tag: "Vote"; round: 1 | 2 | 3; options: CategoryId[]; deadline: number; winner: CategoryId | null; forcedBy: PlayerId | null }
   | { _tag: "Targeting"; round: Round; q: number; deadline: number }
   | { _tag: "Answering"; round: Round; q: number; openedAt: number; deadline: number }
-  | { _tag: "Reveal"; round: 1 | 2 | 3; q: number; step: RevealStep; deadline: number }
+  | { _tag: "Reveal"; round: Round; q: number; step: RevealStep; deadline: number }
   | { _tag: "RoundEnd"; round: 1 | 2 | 3; deadline: number }
   | { _tag: "Run"; q: number; deadline: number }
   | { _tag: "Results" }
