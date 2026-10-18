@@ -28,7 +28,9 @@ export const ClientMsg = Schema.Union([
   Schema.TaggedStruct("Veto", { categoryId: Schema.String }), // once per game: force this category through the vote
   Schema.TaggedStruct("Vote", { categoryId: Schema.String }),
   Schema.TaggedStruct("Target", { targetId: PlayerId, powerUp: PowerUp }),
-  Schema.TaggedStruct("Hold", {}), // keep this round's power-up for a later question
+  Schema.TaggedStruct("Hold", {}), // keep this round's power-ups for a later question
+  Schema.TaggedStruct("NextRound", {}), // between rounds: ready to go on
+  Schema.TaggedStruct("SkipWait", {}), // VIP only: go on without whoever isn't ready
   Schema.TaggedStruct("Answer", { questionId: Schema.String, value: AnswerValue }),
   Schema.TaggedStruct("Ping", { clientTime: Schema.Number }),
 ])
@@ -100,9 +102,15 @@ export const RaceTrack = Schema.Struct({
 })
 export type RaceTrack = typeof RaceTrack.Type
 
+export const Attack = Schema.Struct({ from: PlayerId, target: PlayerId, effect: PowerUp })
+export type Attack = typeof Attack.Type
+
+/** Between rounds the game waits until everyone taps ready (or the VIP skips the wait). */
 const RoundEndStage = Schema.TaggedStruct("RoundEnd", {
   round: RoundNumber,
-  deadline: Schema.Number,
+  ready: Schema.Array(PlayerId),
+  gains: Schema.Array(Schema.Struct({ playerId: PlayerId, points: Schema.Number })), // points won this round
+  attacks: Schema.Array(Attack), // every attack this round, in order
   race: Schema.optional(RaceTrack), // after round 3: the head starts
 })
 
@@ -110,9 +118,6 @@ const ResultsStage = Schema.TaggedStruct("Results", {
   ranking: Schema.Array(PlayerId), // race finish order, else by score
   raceWinner: Schema.optional(PlayerId),
 })
-
-export const Attack = Schema.Struct({ from: PlayerId, target: PlayerId, effect: PowerUp })
-export type Attack = typeof Attack.Type
 
 /** What a hit phone must clear; it clears itself at `clearBy` (server time) at the latest. */
 export const Hit = Schema.Struct({ effect: PowerUp, from: PlayerId, clearBy: Schema.Number })
@@ -130,7 +135,7 @@ export type QuestionTeaser = typeof QuestionTeaser.Type
 const TargetingStage = {
   teaser: QuestionTeaser,
   deadline: Schema.Number,
-  deciding: Schema.Array(PlayerId), // connected players still holding a power-up who haven't attacked or held
+  deciding: Schema.Array(PlayerId), // connected players with a power-up left who haven't attacked or held yet
   taken: Schema.Array(PlayerId), // already targeted this question; one effect per target
   track: Schema.optional(RaceTrack), // race questions only
 }
@@ -231,7 +236,7 @@ export const ServerMsg = Schema.Union([
     roomCode: Schema.String,
     me: Schema.optional(PlayerSummary), // absent until this phone has joined
     players: Schema.Array(PlayerSummary),
-    powerUp: Schema.optional(PowerUp), // this round's power-up, until used
+    powerUps: Schema.Array(PowerUp), // this round's unused power-ups
     stage: PlayerStage,
   }),
   Schema.TaggedStruct("Rejected", { reason: Schema.String }),
@@ -254,6 +259,8 @@ export const MAX_AVATAR_BYTES = 100_000
 export const START_COUNTDOWN_MS = 3_000
 export const QUESTIONS_PER_ROUND = 6
 export const POWER_UPS = ["freeze", "gloop", "bomb"] as const
+/** Power-ups each player gets per category round; the race gets one. */
+export const POWER_UPS_PER_ROUND = 3
 export const FREEZE_TAPS = 10
 export const BOMB_TAPS = 3
 export const CATEGORY_ROUNDS = 3

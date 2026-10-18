@@ -11,11 +11,12 @@ import {
   RUN_MS,
   NUMBER_ANSWER_MS,
   REVEAL_STEPS,
-  ROUND_END_MS,
   setPresence,
+  skipWait,
   startGame,
   submitAnswer,
   submitHold,
+  submitNextRound,
   submitTarget,
   submitVeto,
   submitVote,
@@ -64,7 +65,10 @@ const lobby = (n: number): RoomState => {
 }
 
 const at = (s: RoomState) => nextDeadline(s)!
-const advance = (s: RoomState) => tick(s, at(s), zero)
+/** Everyone taps ready for the next round. */
+const allReady = (s: RoomState) => s.players.reduce((acc, p) => run(submitNextRound(acc, p.id, 0, zero)), s)
+/** Whatever the current phase waits for: its deadline, or everyone ready between rounds. */
+const advance = (s: RoomState) => (s.phase._tag === "RoundEnd" ? allReady(s) : tick(s, at(s), zero))
 
 /** Through the vote (nobody votes; tie → first option) to the round's first question. */
 const toQuestions = (s: RoomState) => {
@@ -229,13 +233,14 @@ describe("power-ups", () => {
   }
   const t = (s: RoomState) => at(s) - TARGETING_MS + 100
 
-  it("hands everyone one random power-up when the round's vote opens", () => {
+  it("hands everyone three random power-ups when the round's vote opens", () => {
     const s = startGame(lobby(3), SET, 1000, () => 0.7)
-    expect(s.game?.powerUps).toEqual({ [id(1)]: "bomb", [id(2)]: "bomb", [id(3)]: "bomb" })
-    expect(playerView(s, id(1)).powerUp).toBe("bomb")
+    const three = ["bomb", "bomb", "bomb"]
+    expect(s.game?.powerUps).toEqual({ [id(1)]: three, [id(2)]: three, [id(3)]: three })
+    expect(playerView(s, id(1)).powerUps).toEqual(three)
   })
 
-  it("opens each question with 5s of targeting while anyone holds one", () => {
+  it("opens each question with targeting while anyone holds one", () => {
     const s = targeting(3)
     expect(s.phase).toMatchObject({ _tag: "Targeting", q: 0 })
     expect(at(s) - t(s)).toBe(TARGETING_MS - 100)
@@ -243,16 +248,17 @@ describe("power-ups", () => {
     expect(JSON.stringify(playerView(s, id(1)).stage)).not.toMatch(/prompt|options/)
   })
 
-  it("spends the power-up on a hit; one effect per target, and a bounced attacker keeps theirs", () => {
+  it("spends one power-up on a hit; one effect per target, and a bounced attacker keeps theirs", () => {
     let s = targeting(3)
     s = run(submitTarget(s, id(1), id(3), "freeze", t(s), zero))
-    expect(s.game?.powerUps[id(1)]).toBeUndefined()
+    expect(s.game?.powerUps[id(1)]).toEqual(["freeze", "freeze"])
     expect(s.game?.attacks).toEqual([{ from: id(1), target: id(3), effect: "freeze" }])
     expect(rejected(submitTarget(s, id(2), id(3), "freeze", t(s), zero))).toBe(true)
-    expect(s.game?.powerUps[id(2)]).toBe("freeze")
+    expect(s.game?.powerUps[id(2)]).toHaveLength(3)
     expect(rejected(submitTarget(s, id(2), id(2), "freeze", t(s), zero))).toBe(true) // not yourself
     expect(rejected(submitTarget(s, id(2), id(1), "bomb", t(s), zero))).toBe(true) // not one you hold
-    expect(rejected(submitTarget(s, id(1), id(2), "freeze", t(s), zero))).toBe(true) // already spent
+    expect(rejected(submitTarget(s, id(1), id(2), "freeze", t(s), zero))).toBe(true) // one per question
+    expect(hostView(s).stage).toMatchObject({ deciding: [id(2), id(3)] })
   })
 
   it("ends targeting early once every connected holder attacked or held", () => {
@@ -275,13 +281,16 @@ describe("power-ups", () => {
     expect(run(submitTarget(s, id(1), id(2), "freeze", t(s), zero)).game?.attacks).toHaveLength(1)
   })
 
-  it("skips targeting once nobody holds a power-up", () => {
+  it("skips targeting once nobody has a power-up left", () => {
     let s = targeting(2)
-    s = run(submitTarget(s, id(1), id(2), "freeze", t(s), zero))
-    s = run(submitTarget(s, id(2), id(1), "freeze", t(s), zero))
-    s = advance(s)
-    while (s.phase._tag === "Reveal") s = advance(s)
-    expect(s.phase).toMatchObject({ _tag: "Answering", q: 1 })
+    for (let q = 0; q < 3; q++) {
+      expect(s.phase).toMatchObject({ _tag: "Targeting", q })
+      s = run(submitTarget(s, id(1), id(2), "freeze", t(s), zero))
+      s = run(submitTarget(s, id(2), id(1), "freeze", t(s), zero))
+      s = advance(s)
+      while (s.phase._tag === "Reveal") s = advance(s)
+    }
+    expect(s.phase).toMatchObject({ _tag: "Answering", q: 3 })
   })
 
   it("tells the target who hit them and when it clears; the TV only sees who is hit", () => {
@@ -317,10 +326,60 @@ describe("power-ups", () => {
     for (let q = 0; q < 6; q++) s = finishReveal(advance(finishReveal(s)))
     while (s.phase._tag !== "RoundEnd") s = advance(s)
     expect(s.game?.powerUps).toEqual({})
-    expect(playerView(s, id(1))).not.toHaveProperty("powerUp")
+    expect(playerView(s, id(1)).powerUps).toEqual([])
     s = advance(s)
     expect(s.phase).toMatchObject({ _tag: "Vote", round: 2 })
-    expect(Object.keys(s.game?.powerUps ?? {})).toHaveLength(2)
+    expect(Object.values(s.game?.powerUps ?? {}).map((p) => p.length)).toEqual([3, 3])
+  })
+})
+
+describe("round end", () => {
+  /** Round 1 played with one attack on the first question and p1 answering everything right. */
+  const roundEnd = (n: number) => {
+    let s = startGame(lobby(n), SET, 1000, zero)
+    while (s.phase._tag !== "Targeting") s = advance(s)
+    s = run(submitTarget(s, id(2), id(1), "freeze", at(s) - 1, zero))
+    while (s.phase._tag !== "RoundEnd") {
+      if (s.phase._tag === "Answering" && question(s).kind === "mc" && !s.game?.answers[id(1)]) s = answer(s, 1, choice(2))
+      else s = advance(s)
+    }
+    return s
+  }
+
+  it("waits for everyone, connected or not, with no deadline", () => {
+    let s = roundEnd(3)
+    expect(nextDeadline(s)).toBeNull()
+    s = setPresence(s, id(3), false, 0, zero)
+    s = run(submitNextRound(s, id(1), 0, zero))
+    s = run(submitNextRound(s, id(2), 0, zero))
+    expect(s.phase).toMatchObject({ _tag: "RoundEnd", ready: [id(1), id(2)] })
+    s = run(submitNextRound(s, id(3), 0, zero))
+    expect(s.phase).toMatchObject({ _tag: "Vote", round: 2 })
+    expect(rejected(submitNextRound(s, id(1), 0, zero))).toBe(true)
+  })
+
+  it("lets only the VIP go on without the rest", () => {
+    const s = roundEnd(3)
+    expect(rejected(skipWait(s, id(2), 0, zero))).toBe(true)
+    expect(run(skipWait(s, id(1), 0, zero)).phase).toMatchObject({ _tag: "Vote", round: 2 })
+  })
+
+  it("recaps the round's points and every attack", () => {
+    const s = roundEnd(2)
+    expect(hostView(s).stage).toEqual({
+      _tag: "RoundEnd",
+      round: 1,
+      ready: [],
+      gains: [
+        { playerId: id(1), points: 5 * 1500 },
+        { playerId: id(2), points: 0 },
+      ],
+      attacks: [{ from: id(2), target: id(1), effect: "freeze" }],
+    })
+    // The next round's recap starts fresh.
+    let next = advance(s)
+    while (next.phase._tag !== "RoundEnd") next = advance(next)
+    expect(hostView(next).stage).toMatchObject({ round: 2, attacks: [], gains: [{ points: 0 }, { points: 0 }] })
   })
 })
 
@@ -341,9 +400,9 @@ describe("race finale", () => {
     s = {
       ...s,
       game: { ...s.game!, scores: Object.fromEntries(scores.map((x, i) => [id(i + 1), x])) },
-      phase: { _tag: "RoundEnd", round: 3, deadline: 5000 },
+      phase: { _tag: "RoundEnd", round: 3, ready: [] },
     }
-    return { roundEnd: s, started: tick(s, 5000, zero) }
+    return { roundEnd: s, started: allReady(s) }
   }
   const toAnswering = (s: RoomState) => {
     while (s.phase._tag === "Targeting") s = advance(s)
@@ -366,10 +425,10 @@ describe("race finale", () => {
     expect(hostView(roundEnd).stage).toMatchObject({ _tag: "RoundEnd", round: 3, race: { length: 15 } })
   })
 
-  it("starts with one power-up each and race questions on a 12s clock", () => {
+  it("starts with one power-up each and race questions on their own clock", () => {
     const { started } = race([3000, 1000, 0])
     expect(started.phase).toMatchObject({ _tag: "Targeting", round: "race", q: 0 })
-    expect(Object.keys(started.game?.powerUps ?? {})).toHaveLength(3)
+    expect(Object.values(started.game?.powerUps ?? {}).map((p) => p.length)).toEqual([1, 1, 1])
     expect(hostView(started).stage).toMatchObject({ _tag: "Targeting", track: { length: 15 } })
     const s = toAnswering(started)
     expect(s.phase._tag === "Answering" && s.phase.deadline - s.phase.openedAt).toBe(RACE_ANSWER_MS)
@@ -427,8 +486,8 @@ describe("race finale", () => {
 
   it("skips straight to Results when the set has no race questions", () => {
     let s = startGame(lobby(2), SET, 1000, zero)
-    s = { ...s, phase: { _tag: "RoundEnd", round: 3, deadline: 5000 } }
-    expect(tick(s, 5000, zero).phase._tag).toBe("Results")
+    s = { ...s, phase: { _tag: "RoundEnd", round: 3, ready: [] } }
+    expect(allReady(s).phase._tag).toBe("Results")
     expect(RUN_MS).toBeGreaterThan(0)
   })
 })
@@ -471,7 +530,7 @@ describe("question loop", () => {
     expect(tick(s, at(s) - 1, zero)).toBe(s)
   })
 
-  it("gives closest number 20s and validates the range", () => {
+  it("gives closest number its longer clock and validates the range", () => {
     let s = started(2)
     for (let q = 0; q < 5; q++) s = finishReveal(advance(s))
     expect(question(s).kind).toBe("number")
@@ -488,7 +547,7 @@ describe("question loop", () => {
     while (s.phase._tag !== "Results") {
       if (s.phase._tag === "Answering" && s.phase.q === 0) rounds.push({ round: s.phase.round as number, category: s.game!.category.id })
       if (s.phase._tag === "Answering" && question(s).kind === "mc") s = answer(s, 1, choice(2))
-      if (s.phase._tag === "RoundEnd") expect(at(s)).toBeGreaterThanOrEqual(ROUND_END_MS)
+      if (s.phase._tag === "RoundEnd") expect(nextDeadline(s)).toBeNull()
       s = advance(s)
     }
     expect(rounds.map((r) => r.round)).toEqual([1, 2, 3])

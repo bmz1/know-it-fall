@@ -4,7 +4,7 @@ Oct 18, 2026 · @Mate Boer
 
 ## Overview
 
-Know-It-Fall is a web party trivia game for 8–10 friends in one room: a shared host screen (TV) shows questions, reveals and sabotage; phones are controllers. It fuses Knowledge is Power (attack the leader with power-ups, race finale) with Jackbox (QR join, drawn avatars, phones stay simple). Registered users author their own question sets. A game lasts at most 20 minutes. Phones and the set editor are designed mobile-first; the host screen is a landscape TV layout.
+Know-It-Fall is a web party trivia game for 8–10 friends in one room: a shared host screen (TV) shows questions, reveals and sabotage; phones are controllers. It fuses Knowledge is Power (attack the leader with power-ups, race finale) with Jackbox (QR join, drawn avatars, phones stay simple). Registered users author their own question sets. A game runs about 20–25 minutes, plus however long breaks between rounds take. Phones and the set editor are designed mobile-first; the host screen is a landscape TV layout.
 
 Live at <https://know-it-fall.bmz.workers.dev>. Milestones 1–7 are built; the first real-phone playtest is next.
 
@@ -20,7 +20,7 @@ Live at <https://know-it-fall.bmz.workers.dev>. Milestones 1–7 are built; the 
 | Players | 2–10, same room, no remote play |
 | Scoring | Correctness first, then rank bonus by answer order |
 | Closest number | Points by distance rank; speed only breaks ties |
-| Power-ups | Freeze, gloop, bomb; every player gets one per round, no earning; players target anyone but themselves |
+| Power-ups | Freeze, gloop, bomb; every player gets three per category round and one for the race, no earning; players target anyone but themselves |
 | Category choice | Majority vote; once per game a player can force a category against the vote |
 | Finale | Running-track race, separate question pool, power-ups still active; the race decides the winner |
 | Disconnects | Auto-skip the question; slot is held for reconnect |
@@ -42,16 +42,17 @@ Three category rounds of 6 questions, then a race finale; the leader is everyone
 
 ### Category round
 
-1. **Allowance.** Every player gets one random power-up for the round when the vote opens.
-2. **Vote (10s).** The TV shows 4 random unplayed categories and players vote; votes can change until it closes. Majority wins, ties broken randomly. It closes early once everyone has voted. The winner is shown for 2.5s.
+1. **Allowance.** Every player gets three random power-ups for the round when the vote opens.
+2. **Vote (15s).** The TV shows 4 random unplayed categories and players vote; votes can change until it closes. Majority wins, ties broken randomly. It closes early once everyone has voted. The winner is shown for 4s.
 3. **Forcing a category.** Once per game, a player can force a category, overriding the majority. The first one ends the vote on the spot, so two can't collide. The TV announces "<name> forced it!". On phones it takes two taps ("Force" → "Sure?") so it isn't wasted by accident. Internally and in the protocol this is still called a veto.
-4. The round plays 6 questions from that category, then the standings show for 6s and unused power-ups expire.
+4. The round plays 6 questions from that category; unused power-ups then expire.
+5. **Break.** The standings stay up with this round's points per player and a recap of who hit whom (most-hit player called out). There is no timer: the next round starts once every player, connected or not, taps "Ready for the next round", so people can grab a drink or go to the toilet. The VIP can "Start without them" once they are ready themselves.
 
 ### Each question
 
-1. **Targeting (5s).** Players holding power-ups pick a target, or save it for a later question in the round. The TV and phones show only the category, question number and kind, not the question. Max one effect per target per question: first come, first served, and a bounced attacker keeps the power-up. Nobody can target themselves. Ends early once every connected holder has attacked or saved; skipped entirely when no connected player holds one.
-2. **Answering (15s; 20s for closest number).** Effects hit when answering opens. The first answer is final. Ends early once every connected player has answered.
-3. **Reveal (\~10s on TV).** Who attacked whom (only when there were attacks) → answer distribution → correct answer → answer order → score deltas. Scores on screen only change at the deltas step.
+1. **Targeting (8s).** Players with power-ups left pick one and a target, or skip this question. A player uses at most one power-up per question. The TV and phones show only the category, question number and kind, not the question. Max one effect per target per question: first come, first served, and a bounced attacker keeps the power-up. Nobody can target themselves. Ends early once every connected holder has attacked or skipped; skipped entirely when no connected player has one left.
+2. **Answering (20s; 25s for closest number).** Effects hit when answering opens. The first answer is final. Ends early once every connected player has answered.
+3. **Reveal (\~17s on TV).** Who attacked whom (only when there were attacks) → answer distribution → correct answer → answer order → score deltas. Scores on screen only change at the deltas step.
 4. Each phone shows its own result once the TV shows the correct answer: correct or not, rank, points (closest number: the answer, your guess, how far off, your rank).
 
 ### Scoring (starting numbers to tune in playtests)
@@ -69,9 +70,9 @@ Answer order uses the time the Durable Object receives the answer. Closest-numbe
 
 ### Power-ups
 
-- **Allowance:** every player gets one random power-up at the start of each round (6 questions); the race counts as one round. Nothing is earned by answering. A power-up can be saved for a later question in the same round; an unused one expires when the round ends.
+- **Allowance:** every player gets three random power-ups (duplicates possible) at the start of each category round (6 questions), and one for the whole race. Nothing is earned by answering. At most one is used per question; the rest wait for later questions in the same round, and unused ones expire when the round ends.
 - **Targeting:** any other player, any time a targeting phase runs. Expect everyone to hit the leader, who wears a crown on the targeting screens; that's the genre.
-- **Effects** (each clears itself 5s after answering opens at the latest):
+- **Effects** (each clears itself 6s after answering opens at the latest):
   - **Freeze:** screen ices over; tap 10 times to break it. Answering is blocked until then.
   - **Gloop:** goo covers the screen; swipe to wipe it off.
   - **Bomb:** 2 options are covered by bombs; tap each 3 times to defuse. On T/F, closest number and 2-option MC one bomb covers the whole input instead. Which options get bombed is fixed per question and player, so a reload doesn't reshuffle.
@@ -81,9 +82,9 @@ Answer order uses the time the Durable Object receives the answer. Closest-numbe
 
 - **Track:** 15 units, avatars as runners on the TV. The round-3 standings screen previews the head starts.
 - **Head start by final rank:** 1st starts at 4 units, last at 0, others spread evenly between; tied scores share the better start.
-- **Each race question:** targeting (5s) → answer (12s, MC only) → run (4s): the TV shows the correct answer and the runners move.
+- **Each race question:** targeting (8s) → answer (15s, MC only) → run (5s): the TV shows the correct answer and the runners move.
 - **Movement:** the first 3 correct answers move +3 / +2 / +1. Everyone else stays put. Race questions add no points.
-- **Power-ups:** still active; everyone gets one for the whole race, like any round.
+- **Power-ups:** still active; everyone gets one for the whole race.
 - **End:** first runner across the line wins. If several cross on the same question, the faster answer wins. Hard cap of 10 questions; after that, the furthest runner wins, then game score.
 - **Questions** come from the set's separate race pool, in authored order.
 
@@ -93,17 +94,17 @@ A podium and the full order on the TV, and each player's place on their phone, r
 
 ## Time budget
 
-A full game runs about 17 minutes, leaving roughly 3 minutes of slack under the 20-minute cap.
+Timers were lengthened after the first try felt rushed (Oct 18, 2026). Worst case, with every timer running out, a game now runs about 24 minutes plus breaks; real games run shorter because every phase that waits on players ends early once they have all acted.
 
 | Segment | Math | Duration |
 | --- | --- | --- |
 | Lobby | join, draw, ready | \~3 min |
-| Category rounds | 3 × (10s vote + 6 × 30s questions + 6s standings) | \~9 min 50s |
-| Race finale | up to 10 × (5s target + 12s answer + 4s run) | \~3 min 30s |
+| Category rounds | 3 × (19s vote + 6 × 42s questions) + breaks | \~13 min 30s + breaks |
+| Race finale | up to 10 × (8s target + 15s answer + 5s run) | \~4 min 40s |
 | Final results | podium | \~1 min |
-| **Total** |  | **\~17 min** |
+| **Total** |  | **\~22–24 min + breaks** |
 
-A 30s question = 5s targeting + 15s answering + 10s reveal. Closest-number questions add 5s, a reveal with attacks adds 2.5s, and every phase that waits on players ends early once they have all acted, so real games run shorter.
+A 42s question = 8s targeting + 20s answering + 14s reveal (\~17.5s with attacks). Closest-number questions add 5s.
 
 ## Architecture on Cloudflare
 
@@ -155,7 +156,7 @@ type Phase =
   | { _tag: "Targeting"; round: Round; q: number; deadline: number }
   | { _tag: "Answering"; round: Round; q: number; openedAt: number; deadline: number }
   | { _tag: "Reveal"; round: Round; q: number; step: RevealStep; deadline: number }
-  | { _tag: "RoundEnd"; round: 1 | 2 | 3; deadline: number }
+  | { _tag: "RoundEnd"; round: 1 | 2 | 3; ready: PlayerId[] }  // no deadline: waits for everyone
   | { _tag: "Run"; q: number; deadline: number }
   | { _tag: "Results" }
 
@@ -164,8 +165,9 @@ type Round = 1 | 2 | 3 | "race"
 
 - `Vote` runs twice per round: open (`winner: null`), then a short announcement once the winner is known; its alarm then starts the round.
 - Race targeting and answering reuse `Targeting` and `Answering` with `round: "race"`; a race question goes to `Run` instead of `Reveal`.
-- Each power-up is handed out on entering a round (the `Vote` for rounds 1–3, race setup for the race) and cleared on `RoundEnd` or `Results`.
-- `Targeting` is skipped when no connected player still holds a power-up.
+- Power-ups are handed out on entering a round (three each at the `Vote` for rounds 1–3, one each at race setup) and cleared on `RoundEnd` or `Results`. Each round also records its attacks and starting scores for the `RoundEnd` recap.
+- `RoundEnd` has no alarm: `NextRound` from every player, or `SkipWait` from the VIP, moves on.
+- `Targeting` is skipped when no connected player has a power-up left.
 - `Reveal` walks its steps (attacks → distribution → correct answer → order → deltas) on short alarms, so the TV just renders the current step; it starts at distribution when nobody attacked.
 - After round 3, `RoundEnd` hands over to the race: head starts, one power-up each, the first race `Targeting`.
 
@@ -194,7 +196,9 @@ export const ClientMsg = Schema.Union([
   Schema.TaggedStruct("Vote", { categoryId: Schema.String }),
   Schema.TaggedStruct("Veto", { categoryId: Schema.String }), // once per game: force this category through the vote
   Schema.TaggedStruct("Target", { targetId: PlayerId, powerUp: PowerUp }),
-  Schema.TaggedStruct("Hold", {}),                            // save this round's power-up for a later question
+  Schema.TaggedStruct("Hold", {}),                            // skip this question, keep the power-ups
+  Schema.TaggedStruct("NextRound", {}),                       // between rounds: ready to go on
+  Schema.TaggedStruct("SkipWait", {}),                        // VIP only: go on without whoever isn't ready
   Schema.TaggedStruct("Answer", { questionId: Schema.String, value: AnswerValue }),
   Schema.TaggedStruct("Ping", { clientTime: Schema.Number }),
 ])
@@ -204,7 +208,7 @@ export const ServerMsg = Schema.Union([
   Schema.TaggedStruct("Welcome", { playerId: Schema.optional(PlayerId), token: Schema.String }),
   Schema.TaggedStruct("Pong", { clientTime: Schema.Number, serverTime: Schema.Number }),
   Schema.TaggedStruct("HostView", { roomCode, players, stage: HostStage }),
-  Schema.TaggedStruct("PlayerView", { roomCode, me?, players, powerUp?, stage: PlayerStage }),
+  Schema.TaggedStruct("PlayerView", { roomCode, me?, players, powerUps, stage: PlayerStage }),
   Schema.TaggedStruct("Rejected", { reason: Schema.String }),
 ])
 ```
@@ -295,7 +299,9 @@ Each milestone ends playable; the set editor came late because a hardcoded set u
 - [x] **Race power-ups:** one power-up for the whole race, like any round (decided Oct 18, 2026).
 - [x] **Set selection:** the host signs in on the TV; the VIP picks from that author's playable sets, plus a built-in sample set (decided Oct 18, 2026).
 - [x] **Forcing a category:** a once-per-game force during the vote that ends it on the spot, not a pre-vote strike; the UI calls it "force" (decided Oct 18, 2026).
-- [ ] **Power-up limit:** built as random, saveable within the round, expiring at round end. Should players pick their power-up, or carry an unused one over?
+- [x] **Power-up allowance:** three random per category round, one per question at most, leftovers expire; one for the race (decided Oct 18, 2026).
+- [x] **Breaks:** no timer between rounds; everyone taps ready, or the VIP goes on without them (decided Oct 18, 2026).
+- [ ] **Power-up choice:** should players pick their power-ups instead of getting random ones, or carry unused ones over?
 - [ ] **Race movement:** only the top 3 correct move. Should other correct answers move +1, or wrong answers step back 1? Slow players may otherwise never move.
 - [ ] **Race points:** race questions add no points today. Should they, given the race already decides the winner?
 - [ ] **VIP leaves:** built as passing VIP to the earliest-joined connected player, returning on reconnect. Keep it?

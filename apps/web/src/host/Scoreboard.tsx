@@ -27,7 +27,7 @@ export const Scoreboard = ({
           <span className="flex-1 truncate text-3xl font-semibold">{p.name}</span>
           {delta > 0 && (
             <span className="animate-in fade-in slide-in-from-bottom-2 text-2xl font-bold text-emerald-400">
-              +{delta}
+              +{delta.toLocaleString()}
             </span>
           )}
           <span className="w-36 text-right text-4xl font-black tabular-nums">{p.score.toLocaleString()}</span>

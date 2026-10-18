@@ -26,7 +26,8 @@ export type Phase =
   | { _tag: "Targeting"; round: Round; q: number; deadline: number }
   | { _tag: "Answering"; round: Round; q: number; openedAt: number; deadline: number }
   | { _tag: "Reveal"; round: Round; q: number; step: RevealStep; deadline: number }
-  | { _tag: "RoundEnd"; round: CategoryRound; deadline: number }
+  /** No deadline: waits until every player is ready, or the VIP skips the wait. */
+  | { _tag: "RoundEnd"; round: CategoryRound; ready: PlayerId[] }
   /** The race's runner animation after each race question. */
   | { _tag: "Run"; q: number; deadline: number }
   | { _tag: "Results" }
@@ -48,10 +49,14 @@ export interface GameState {
   category: { id: string; name: string }
   /** The current round's questions, in play order. */
   questions: Question[]
-  /** This round's power-ups, one per player until used; unused ones expire at the round's end. */
-  powerUps: Record<PlayerId, PowerUp>
-  /** Attacks on the current question; at most one per target. */
+  /** This round's unused power-ups per player; leftovers expire at the round's end. */
+  powerUps: Record<PlayerId, PowerUp[]>
+  /** Attacks on the current question; at most one per target and one per attacker. */
   attacks: Attack[]
+  /** Every attack this round, for the round-end recap. */
+  roundAttacks: Attack[]
+  /** Scores when the round started, so the recap can show what each player won. */
+  roundStartScores: Record<PlayerId, number>
   /** Holders who chose to keep their power-up during this question's targeting. */
   holding: PlayerId[]
   /** Answers to the current question. */
@@ -74,7 +79,7 @@ export interface RaceState {
  * Bump whenever RoomState's shape changes: a room saved by an older deploy is
  * then treated as expired instead of crashing the new code.
  */
-export const STATE_VERSION = 6
+export const STATE_VERSION = 7
 
 export interface RoomState {
   version: number

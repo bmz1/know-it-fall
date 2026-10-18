@@ -13,9 +13,11 @@ import type { Env } from "./env.js"
 import {
   nextDeadline,
   setPresence,
+  skipWait,
   startGame,
   submitAnswer,
   submitHold,
+  submitNextRound,
   submitTarget,
   submitVeto,
   submitVote,
@@ -220,6 +222,10 @@ export class Room extends DurableObject<Env> {
           )
         case "Hold":
           return yield* self.commit(yield* submitHold(state, yield* asPlayer, now, Math.random))
+        case "NextRound":
+          return yield* self.commit(yield* submitNextRound(state, yield* asPlayer, now, Math.random))
+        case "SkipWait":
+          return yield* self.commit(yield* skipWait(state, yield* asPlayer, now, Math.random))
         case "Veto":
           return yield* self.commit(yield* submitVeto(state, yield* asPlayer, msg.categoryId, now))
         case "Vote":

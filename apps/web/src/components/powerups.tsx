@@ -1,4 +1,4 @@
-import type { PowerUp } from "@kif/protocol"
+import type { Attack, PlayerId, PowerUp } from "@kif/protocol"
 import { Bomb, Droplets, Snowflake, type LucideIcon } from "lucide-react"
 
 export const POWER_UP_STYLES: Record<
@@ -13,4 +13,24 @@ export const POWER_UP_STYLES: Record<
 export const PowerUpIcon = ({ powerUp, className = "size-6" }: { powerUp: PowerUp; className?: string }) => {
   const { icon: Icon, color } = POWER_UP_STYLES[powerUp]
   return <Icon className={`${color} ${className}`} />
+}
+
+/** Attacks grouped by attacker → target, most hits first, for the round recap. */
+export const attackPairs = (attacks: readonly Attack[]) => {
+  const pairs = new Map<string, { from: PlayerId; target: PlayerId; effects: PowerUp[] }>()
+  for (const a of attacks) {
+    const key = `${a.from}>${a.target}`
+    const pair = pairs.get(key) ?? { from: a.from, target: a.target, effects: [] }
+    pair.effects.push(a.effect)
+    pairs.set(key, pair)
+  }
+  return [...pairs.values()].sort((a, b) => b.effects.length - a.effects.length)
+}
+
+/** The player hit most often, if anyone was hit more than once. */
+export const mostHit = (attacks: readonly Attack[]) => {
+  const counts = new Map<PlayerId, number>()
+  for (const a of attacks) counts.set(a.target, (counts.get(a.target) ?? 0) + 1)
+  const [top] = [...counts.entries()].sort((a, b) => b[1] - a[1])
+  return top && top[1] > 1 ? { playerId: top[0], hits: top[1] } : undefined
 }

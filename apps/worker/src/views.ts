@@ -12,9 +12,9 @@ import {
   type RevealStep,
   type ServerMsg,
 } from "@kif/protocol"
-import { currentQuestion, EFFECT_MS, headStarts, ranking, REVEAL_STEPS } from "./game.js"
+import { currentQuestion, deciding, EFFECT_MS, headStarts, ranking, REVEAL_STEPS } from "./game.js"
 import { vipId } from "./lobby.js"
-import { connectedPlayers, type Player, type RoomState } from "./state.js"
+import type { Player, RoomState } from "./state.js"
 
 // Pure functions of the room state. The correct answer never reaches a phone
 // before the Reveal phase.
@@ -110,18 +110,26 @@ const results = (state: RoomState) => {
 }
 
 const roundEnd = (state: RoomState) => {
-  const { phase } = state
-  if (phase._tag !== "RoundEnd") return undefined
-  // After round 3 the race is not set up yet; show the head starts it will use.
-  if (phase.round !== 3 || !state.game?.set.race.length) {
-    return { _tag: "RoundEnd" as const, round: phase.round, deadline: phase.deadline }
+  const { phase, game } = state
+  if (phase._tag !== "RoundEnd" || !game) return undefined
+  const recap = {
+    _tag: "RoundEnd" as const,
+    round: phase.round,
+    ready: phase.ready,
+    gains: state.players.map((p) => ({
+      playerId: p.id,
+      points: (game.scores[p.id] ?? 0) - (game.roundStartScores[p.id] ?? 0),
+    })),
+    attacks: game.roundAttacks,
   }
+  // After round 3 the race is not set up yet; show the head starts it will use.
+  if (phase.round !== 3 || !game.set.race.length) return recap
   const starts = headStarts(state)
   const race: RaceTrack = {
     length: RACE_LENGTH,
     runners: state.players.map((p) => ({ playerId: p.id, position: starts[p.id] ?? 0, moved: 0 })),
   }
-  return { _tag: "RoundEnd" as const, round: phase.round, deadline: phase.deadline, race }
+  return { ...recap, race }
 }
 
 const targeting = (state: RoomState) => {
@@ -132,9 +140,7 @@ const targeting = (state: RoomState) => {
     _tag: "Targeting" as const,
     teaser: { kind: q.kind, category: game.category.name, index: phase.q, count: game.questions.length },
     deadline: phase.deadline,
-    deciding: connectedPlayers(state)
-      .filter((p) => game.powerUps[p.id] && !game.holding.includes(p.id))
-      .map((p) => p.id),
+    deciding: deciding(state),
     taken: game.attacks.map((a) => a.target),
     ...raceTrack(state),
   }
@@ -285,13 +291,12 @@ export const hostView = (state: RoomState): HostView => ({
 
 export const playerView = (state: RoomState, id: PlayerId): PlayerView => {
   const me = state.players.find((p) => p.id === id)
-  const powerUp = state.game?.powerUps[id]
   return {
     _tag: "PlayerView",
     roomCode: state.code,
     players: state.players.map((p) => summary(state, p)),
     ...(me ? { me: summary(state, me) } : {}),
-    ...(powerUp ? { powerUp } : {}),
+    powerUps: state.game?.powerUps[id] ?? [],
     stage: playerStage(state, id),
   }
 }

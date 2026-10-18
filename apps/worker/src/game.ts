@@ -3,6 +3,7 @@ import {
   CATEGORY_ROUNDS,
   optionsOf,
   POWER_UPS,
+  POWER_UPS_PER_ROUND,
   RACE_HEAD_START,
   RACE_LENGTH,
   RACE_MOVES,
@@ -16,7 +17,7 @@ import {
   type RevealStep,
 } from "@kif/protocol"
 import { Effect } from "effect"
-import { setConnected } from "./lobby.js"
+import { setConnected, vipId } from "./lobby.js"
 import { scoreChoice, scoreNumber } from "./scoring.js"
 import {
   connectedPlayers,
@@ -29,27 +30,26 @@ import {
   type RoomState,
 } from "./state.js"
 
-export const VOTE_MS = 10_000
+export const VOTE_MS = 15_000
 /** How long the TV shows the winning category before the round starts. */
-export const VOTE_RESULT_MS = 2_500
-export const TARGETING_MS = 5_000
+export const VOTE_RESULT_MS = 4_000
+export const TARGETING_MS = 8_000
 /** Effects clear themselves this long after answering opens, at the latest. */
-export const EFFECT_MS = 5_000
-export const ANSWER_MS = 15_000
-export const NUMBER_ANSWER_MS = 20_000
-export const ROUND_END_MS = 6_000
-export const RACE_ANSWER_MS = 12_000
-export const RUN_MS = 4_000
+export const EFFECT_MS = 6_000
+export const ANSWER_MS = 20_000
+export const NUMBER_ANSWER_MS = 25_000
+export const RACE_ANSWER_MS = 15_000
+export const RUN_MS = 5_000
 
 type Random = () => number
 
-/** Reveal steps and how long the TV shows each; about 10s in all. "attacks" only runs if there were any. */
+/** Reveal steps and how long the TV shows each; about 17s in all. "attacks" only runs if there were any. */
 export const REVEAL_STEPS: readonly (readonly [RevealStep, number])[] = [
-  ["attacks", 2_500],
-  ["distribution", 2_000],
-  ["correct", 2_500],
-  ["order", 2_500],
-  ["deltas", 3_000],
+  ["attacks", 3_500],
+  ["distribution", 3_000],
+  ["correct", 3_500],
+  ["order", 3_500],
+  ["deltas", 4_000],
 ]
 
 const answerMs = (q: Question, round: Round) =>
@@ -73,12 +73,15 @@ const openAnswering = (state: RoomState, now: number): RoomState => {
   return { ...state, phase: { _tag: "Answering", ...opened } }
 }
 
-/** Connected players who hold a power-up and haven't attacked or held yet this question. */
-const deciding = (state: RoomState): PlayerId[] => {
+/** Connected players with a power-up left who haven't attacked or held yet this question. */
+export const deciding = (state: RoomState): PlayerId[] => {
   const game = state.game
   if (!game) return []
   return connectedPlayers(state)
-    .filter((p) => game.powerUps[p.id] && !game.holding.includes(p.id))
+    .filter(
+      (p) =>
+        game.powerUps[p.id]?.length && !game.holding.includes(p.id) && !game.attacks.some((a) => a.from === p.id),
+    )
     .map((p) => p.id)
 }
 
@@ -90,10 +93,15 @@ const openQuestion = (state: RoomState, round: Round, q: number, now: number): R
   return deciding(targeting).length > 0 ? targeting : openAnswering(targeting, now)
 }
 
-/** One random power-up each, replacing whatever was left from the last round. */
-const handOutPowerUps = (state: RoomState, random: Random): RoomState =>
+/** Random power-ups for everyone, replacing whatever was left from the last round. */
+const handOutPowerUps = (state: RoomState, count: number, random: Random): RoomState =>
   withGame(state, () => ({
-    powerUps: Object.fromEntries(state.players.map((p) => [p.id, POWER_UPS[Math.floor(random() * POWER_UPS.length)]!])),
+    powerUps: Object.fromEntries(
+      state.players.map((p) => [
+        p.id,
+        Array.from({ length: count }, () => POWER_UPS[Math.floor(random() * POWER_UPS.length)]!),
+      ]),
+    ),
   }))
 
 const expirePowerUps = (state: RoomState): RoomState => withGame(state, () => ({ powerUps: {} }))
@@ -119,6 +127,8 @@ const startRound = (state: RoomState, round: CategoryRound, categoryId: string, 
     playedCategories: [...g.playedCategories, category.id],
     category: { id: category.id, name: category.name },
     questions: category.questions.slice(0, QUESTIONS_PER_ROUND),
+    roundAttacks: [],
+    roundStartScores: { ...g.scores },
   }))
   return openQuestion(started, round, 0, now)
 }
@@ -157,6 +167,7 @@ const openVote = (state: RoomState, round: CategoryRound, now: number, random: R
   if (options.length === 0) return { ...state, phase: { _tag: "Results" } }
   const reset = handOutPowerUps(
     withGame(state, () => ({ votes: {} })),
+    POWER_UPS_PER_ROUND,
     random,
   )
   if (options.length === 1) return announceWinner(reset, round, options, options[0]!, now)
@@ -172,6 +183,8 @@ export const startGame = (state: RoomState, set: GameSet, now: number, random: R
     votes: {},
     powerUps: {},
     attacks: [],
+    roundAttacks: [],
+    roundStartScores: {},
     holding: [],
     race: null,
     category: { id: "", name: "" },
@@ -232,7 +245,10 @@ const targetingOpen = (state: RoomState, id: PlayerId, now: number) => {
   return null
 }
 
-/** Hit someone with this round's power-up. One effect per target per question: first come, first served. */
+/**
+ * Hit someone with one of this round's power-ups. Each player attacks at most
+ * once per question, and each target takes one effect: first come, first served.
+ */
 export const submitTarget = (
   state: RoomState,
   id: PlayerId,
@@ -244,24 +260,26 @@ export const submitTarget = (
   const problem = targetingOpen(state, id, now)
   if (problem) return reject(problem)
   const game = state.game!
-  if (game.powerUps[id] !== powerUp) return reject("You don't have that power-up")
+  const mine = game.powerUps[id] ?? []
+  if (!mine.includes(powerUp)) return reject("You don't have that power-up")
+  if (game.attacks.some((a) => a.from === id)) return reject("One power-up per question")
   if (targetId === id) return reject("You can't target yourself")
   if (!isPlayer(state, targetId)) return reject("That player is not in this game")
   // A bounced attacker keeps the power-up.
   if (game.attacks.some((a) => a.target === targetId)) return reject("Someone got to them first!")
-  const { [id]: _spent, ...powerUps } = game.powerUps
+  const spent = mine.indexOf(powerUp)
   const attacked = withGame(state, (g) => ({
-    powerUps,
+    powerUps: { ...g.powerUps, [id]: mine.filter((_, i) => i !== spent) },
     attacks: [...g.attacks, { from: id, target: targetId, effect: powerUp }],
   }))
   return Effect.succeed(closeIfAllActed(attacked, now, random))
 }
 
-/** Keep the power-up for a later question this round. */
+/** Keep the power-ups for a later question this round. */
 export const submitHold = (state: RoomState, id: PlayerId, now: number, random: Random) => {
   const problem = targetingOpen(state, id, now)
   if (problem) return reject(problem)
-  if (!state.game!.powerUps[id]) return reject("You have no power-up to hold")
+  if (!state.game!.powerUps[id]?.length) return reject("You have no power-up to hold")
   const held = withGame(state, (g) => ({ holding: [...new Set([...g.holding, id])] }))
   return Effect.succeed(closeIfAllActed(held, now, random))
 }
@@ -296,6 +314,7 @@ const startRace = (state: RoomState, now: number, random: Random): RoomState => 
       questions,
       race: { positions, moved: {}, winner: null },
     })),
+    1,
     random,
   )
   return openQuestion(raced, "race", 0, now)
@@ -363,7 +382,7 @@ const reveal = (state: RoomState, now: number): RoomState => {
   const [step, ms] = REVEAL_STEPS[game.attacks.length > 0 ? 0 : 1]!
   return {
     ...state,
-    game: { ...game, results, scores },
+    game: { ...game, results, scores, roundAttacks: [...game.roundAttacks, ...game.attacks] },
     phase: { _tag: "Reveal", round: phase.round, q: phase.q, step, deadline: now + ms },
   }
 }
@@ -412,6 +431,42 @@ export const submitAnswer = (
   return Effect.succeed(closeIfAllActed(answered, now, random))
 }
 
+/** After a category round: the next round's vote, or the race after round 3. */
+const nextRound = (state: RoomState, now: number, random: Random): RoomState => {
+  const { phase } = state
+  if (phase._tag !== "RoundEnd") return state
+  return phase.round < CATEGORY_ROUNDS
+    ? openVote(state, (phase.round + 1) as CategoryRound, now, random)
+    : startRace(state, now, random)
+}
+
+/** Ready for the next round. It starts once every player in the game is ready, connected or not. */
+export const submitNextRound = (
+  state: RoomState,
+  id: PlayerId,
+  now: number,
+  random: Random,
+): Effect.Effect<RoomState, Rejection> => {
+  const { phase } = state
+  if (phase._tag !== "RoundEnd") return reject("The next round has already started")
+  if (!isPlayer(state, id)) return reject("You are not in this game")
+  const ready = [...new Set([...phase.ready, id])]
+  const waiting: RoomState = { ...state, phase: { ...phase, ready } }
+  return Effect.succeed(state.players.every((p) => ready.includes(p.id)) ? nextRound(waiting, now, random) : waiting)
+}
+
+/** The VIP goes on without whoever isn't back yet. */
+export const skipWait = (
+  state: RoomState,
+  id: PlayerId,
+  now: number,
+  random: Random,
+): Effect.Effect<RoomState, Rejection> => {
+  if (state.phase._tag !== "RoundEnd") return reject("The next round has already started")
+  if (vipId(state) !== id) return reject("Only the VIP can skip the wait")
+  return Effect.succeed(nextRound(state, now, random))
+}
+
 /** A player dropped or came back; that may be the last answer, vote or veto we were waiting for. */
 export const setPresence = (state: RoomState, id: PlayerId, connected: boolean, now: number, random: Random) =>
   closeIfAllActed(setConnected(state, id, connected, now), now, random)
@@ -432,14 +487,9 @@ export const tick = (state: RoomState, now: number, random: Random): RoomState =
       const next = REVEAL_STEPS[i + 1]
       if (next) return { ...state, phase: { ...phase, step: next[0], deadline: now + next[1] } }
       if (phase.q + 1 < (state.game?.questions.length ?? 0)) return openQuestion(state, phase.round, phase.q + 1, now)
-      // The race finale (milestone 6) will follow round 3 instead of going straight to Results.
       if (phase.round === "race") return finishGame(state)
-      return { ...expirePowerUps(state), phase: { _tag: "RoundEnd", round: phase.round, deadline: now + ROUND_END_MS } }
+      return { ...expirePowerUps(state), phase: { _tag: "RoundEnd", round: phase.round, ready: [] } }
     }
-    case "RoundEnd":
-      return phase.round < CATEGORY_ROUNDS
-        ? openVote(state, (phase.round + 1) as CategoryRound, now, random)
-        : startRace(state, now, random)
     case "Run": {
       const done = state.game?.race?.winner || phase.q + 1 >= (state.game?.questions.length ?? 0)
       return done ? finishGame(state) : openQuestion(state, "race", phase.q + 1, now)

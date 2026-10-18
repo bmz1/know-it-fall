@@ -11,7 +11,7 @@ import { PlayResults } from "@/play/PlayResults"
 import { PlayReveal } from "@/play/PlayReveal"
 import { PlayRoundEnd } from "@/play/PlayRoundEnd"
 import { PlayRun } from "@/play/PlayRun"
-import { PlayTargeting, PowerUpCard } from "@/play/PlayTargeting"
+import { PlayTargeting, PowerUpStash } from "@/play/PlayTargeting"
 import { SetPicker } from "@/play/SetPicker"
 import { useRoom, type PlayerView } from "@/room"
 import { MAX_AVATAR_BYTES, MAX_NAME_LENGTH, MIN_PLAYERS, type ClientMsg } from "@kif/protocol"
@@ -31,7 +31,7 @@ const PlayScreen = ({ code }: { code: string }) => {
       <header className="flex items-center justify-between">
         <h1 className="text-xl font-black">Know-It-Fall</h1>
         <span className="flex items-center gap-2">
-          {view?.powerUp && <PowerUpCard powerUp={view.powerUp} compact />}
+          {view && view.powerUps.length > 0 && <PowerUpStash powerUps={view.powerUps} />}
           <span className="font-mono text-sm tracking-widest text-muted-foreground">{code}</span>
         </span>
       </header>
@@ -42,7 +42,7 @@ const PlayScreen = ({ code }: { code: string }) => {
       ) : view.stage._tag === "Vote" && view.me ? (
         <PlayBallot stage={view.stage} me={view.me.id} offset={offset} send={send} />
       ) : view.stage._tag === "RoundEnd" ? (
-        <PlayRoundEnd stage={view.stage} view={view} />
+        <PlayRoundEnd stage={view.stage} view={view} send={send} />
       ) : view.stage._tag === "Targeting" ? (
         <PlayTargeting stage={view.stage} view={view} offset={offset} send={send} />
       ) : view.stage._tag === "Answering" && view.me ? (

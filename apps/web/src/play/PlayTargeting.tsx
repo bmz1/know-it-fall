@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import type { ClientMsg, PlayerStage, PowerUp } from "@kif/protocol"
 import type { PlayerView } from "@/room"
 import { Crosshair, Crown } from "lucide-react"
+import { useState } from "react"
 
 type Targeting = Extract<PlayerStage, { _tag: "Targeting" }>
 
@@ -21,7 +22,9 @@ export const PlayTargeting = ({
   send: (msg: ClientMsg) => void
 }) => {
   const me = view.me!
-  const powerUp: PowerUp | undefined = view.powerUp
+  const kinds = [...new Set(view.powerUps)]
+  const [picked, pick] = useState<PowerUp | undefined>(undefined)
+  const powerUp = picked && kinds.includes(picked) ? picked : kinds[0]
   const choosing = powerUp !== undefined && stage.deciding.includes(me.id)
   const ranked = [...view.players].sort((a, b) => b.score - a.score)
   const leaderId = ranked[0]?.score ? ranked[0].id : undefined
@@ -36,18 +39,37 @@ export const PlayTargeting = ({
         <div className="mt-16 flex flex-col items-center gap-3 text-center">
           <Crosshair className="size-12 text-muted-foreground" />
           <p className="text-2xl font-black">
-            {powerUp
-              ? "Saved for later"
-              : view.powerUp === undefined && stage.taken.length
-                ? "Power-ups flying…"
-                : "Get ready…"}
+            {stage.taken.length ? "Power-ups flying…" : powerUp ? "Saved for later" : "Get ready…"}
           </p>
           <p className="text-muted-foreground">The question is coming.</p>
         </div>
       ) : (
         <>
-          <PowerUpCard powerUp={powerUp} />
-          <p className="font-semibold">Who gets it?</p>
+          <PowerUpCard powerUp={powerUp} left={view.powerUps.length} />
+          {kinds.length > 1 && (
+            <div className="flex gap-2">
+              {kinds.map((k) => {
+                const { name, icon: Icon, bg } = POWER_UP_STYLES[k]
+                const count = view.powerUps.filter((p) => p === k).length
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => pick(k)}
+                    className={cn(
+                      "flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-sm font-bold text-white opacity-50 transition active:scale-95",
+                      bg,
+                      k === powerUp && "opacity-100 ring-2 ring-white",
+                    )}
+                  >
+                    <Icon className="size-4" /> {name}
+                    {count > 1 && ` ×${count}`}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          <p className="font-semibold">Who gets it? One per question.</p>
           <div className="grid grid-cols-2 gap-3">
             {ranked
               .filter((p) => p.id !== me.id)
@@ -80,7 +102,7 @@ export const PlayTargeting = ({
               })}
           </div>
           <Button variant="ghost" onClick={() => send({ _tag: "Hold" })}>
-            Save it for a later question
+            Not this question
           </Button>
         </>
       )}
@@ -88,22 +110,27 @@ export const PlayTargeting = ({
   )
 }
 
-export const PowerUpCard = ({ powerUp, compact = false }: { powerUp: PowerUp; compact?: boolean }) => {
+export const PowerUpCard = ({ powerUp, left }: { powerUp: PowerUp; left: number }) => {
   const { name, icon: Icon, bg } = POWER_UP_STYLES[powerUp]
-  if (compact) {
-    return (
-      <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold text-white", bg)}>
-        <Icon className="size-3.5" /> {name}
-      </span>
-    )
-  }
   return (
     <div className={cn("flex items-center gap-4 rounded-2xl p-4 text-white", bg)}>
       <Icon className="size-12" />
       <div>
-        <p className="text-sm font-semibold uppercase opacity-80">Your power-up</p>
+        <p className="text-sm font-semibold uppercase opacity-80">
+          {left > 1 ? `Your power-ups · ${left} left` : "Your last power-up"}
+        </p>
         <p className="text-3xl font-black">{name}</p>
       </div>
     </div>
   )
 }
+
+/** The header's reminder of what's left this round, icons only. */
+export const PowerUpStash = ({ powerUps }: { powerUps: readonly PowerUp[] }) => (
+  <span className="inline-flex items-center gap-0.5 rounded-full bg-card px-2 py-0.5" aria-label="Your power-ups">
+    {powerUps.map((p, i) => {
+      const { icon: Icon, color } = POWER_UP_STYLES[p]
+      return <Icon key={i} className={cn("size-4", color)} />
+    })}
+  </span>
+)
