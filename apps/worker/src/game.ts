@@ -3,6 +3,10 @@ import {
   CATEGORY_ROUNDS,
   optionsOf,
   POWER_UPS,
+  RACE_HEAD_START,
+  RACE_LENGTH,
+  RACE_MOVES,
+  RACE_QUESTIONS,
   type PowerUp,
   QUESTIONS_PER_ROUND,
   type AnswerValue,
@@ -34,6 +38,8 @@ export const EFFECT_MS = 5_000
 export const ANSWER_MS = 15_000
 export const NUMBER_ANSWER_MS = 20_000
 export const ROUND_END_MS = 6_000
+export const RACE_ANSWER_MS = 12_000
+export const RUN_MS = 4_000
 
 type Random = () => number
 
@@ -46,11 +52,12 @@ export const REVEAL_STEPS: readonly (readonly [RevealStep, number])[] = [
   ["deltas", 3_000],
 ]
 
-const answerMs = (q: Question) => (q.kind === "number" ? NUMBER_ANSWER_MS : ANSWER_MS)
+const answerMs = (q: Question, round: Round) =>
+  round === "race" ? RACE_ANSWER_MS : q.kind === "number" ? NUMBER_ANSWER_MS : ANSWER_MS
 
 export const currentQuestion = (state: RoomState): Question | undefined => {
   const { phase, game } = state
-  return phase._tag === "Targeting" || phase._tag === "Answering" || phase._tag === "Reveal"
+  return phase._tag === "Targeting" || phase._tag === "Answering" || phase._tag === "Reveal" || phase._tag === "Run"
     ? game?.questions[phase.q]
     : undefined
 }
@@ -62,7 +69,7 @@ const openAnswering = (state: RoomState, now: number): RoomState => {
   const { phase } = state
   const question = currentQuestion(state)
   if (phase._tag !== "Targeting" || !question) return state
-  const opened = { round: phase.round, q: phase.q, openedAt: now, deadline: now + answerMs(question) }
+  const opened = { round: phase.round, q: phase.q, openedAt: now, deadline: now + answerMs(question, phase.round) }
   return { ...state, phase: { _tag: "Answering", ...opened } }
 }
 
@@ -86,18 +93,14 @@ const openQuestion = (state: RoomState, round: Round, q: number, now: number): R
 /** One random power-up each, replacing whatever was left from the last round. */
 const handOutPowerUps = (state: RoomState, random: Random): RoomState =>
   withGame(state, () => ({
-    powerUps: Object.fromEntries(
-      state.players.map((p) => [p.id, POWER_UPS[Math.floor(random() * POWER_UPS.length)]!]),
-    ),
+    powerUps: Object.fromEntries(state.players.map((p) => [p.id, POWER_UPS[Math.floor(random() * POWER_UPS.length)]!])),
   }))
 
 const expirePowerUps = (state: RoomState): RoomState => withGame(state, () => ({ powerUps: {} }))
 
 /** Categories that can still fill a round. */
 const playableCategories = (game: GameState) =>
-  game.set.categories.filter(
-    (c) => !game.playedCategories.includes(c.id) && c.questions.length >= QUESTIONS_PER_ROUND,
-  )
+  game.set.categories.filter((c) => !game.playedCategories.includes(c.id) && c.questions.length >= QUESTIONS_PER_ROUND)
 
 const shuffled = <A>(items: readonly A[], random: Random): A[] => {
   const out = [...items]
@@ -152,7 +155,10 @@ const openVote = (state: RoomState, round: CategoryRound, now: number, random: R
     .slice(0, BALLOT_SIZE)
     .map((c) => c.id)
   if (options.length === 0) return { ...state, phase: { _tag: "Results" } }
-  const reset = handOutPowerUps(withGame(state, () => ({ votes: {} })), random)
+  const reset = handOutPowerUps(
+    withGame(state, () => ({ votes: {} })),
+    random,
+  )
   if (options.length === 1) return announceWinner(reset, round, options, options[0]!, now)
   return { ...reset, phase: { _tag: "Vote", round, options, deadline: now + VOTE_MS, winner: null, forcedBy: null } }
 }
@@ -167,6 +173,7 @@ export const startGame = (state: RoomState, set: GameSet, now: number, random: R
     powerUps: {},
     attacks: [],
     holding: [],
+    race: null,
     category: { id: "", name: "" },
     questions: [],
     answers: {},
@@ -259,9 +266,95 @@ export const submitHold = (state: RoomState, id: PlayerId, now: number, random: 
   return Effect.succeed(closeIfAllActed(held, now, random))
 }
 
+/** The leader starts at 4 units, last at 0, the rest spread evenly; tied scores share the better start. */
+export const headStarts = (state: RoomState): Record<PlayerId, number> => {
+  const score = (id: PlayerId) => state.game?.scores[id] ?? 0
+  const ranked = [...state.players].sort((a, b) => score(b.id) - score(a.id))
+  const last = Math.max(1, ranked.length - 1)
+  return Object.fromEntries(
+    ranked.map((p) => {
+      const rank = ranked.findIndex((r) => score(r.id) === score(p.id))
+      return [p.id, ranked.length === 1 ? RACE_HEAD_START : (RACE_HEAD_START * (last - rank)) / last]
+    }),
+  )
+}
+
+/**
+ * After round 3: head starts by final rank (the leader at 4 units, last at 0,
+ * the rest spread evenly; tied scores share the better start), a fresh
+ * power-up each, and the first race question.
+ */
+const startRace = (state: RoomState, now: number, random: Random): RoomState => {
+  const game = state.game
+  if (!game) return state
+  const questions = game.set.race.slice(0, RACE_QUESTIONS)
+  if (questions.length === 0) return { ...state, phase: { _tag: "Results" } }
+  const positions = headStarts(state)
+  const raced = handOutPowerUps(
+    withGame(state, () => ({
+      category: { id: "race", name: "Race finale" },
+      questions,
+      race: { positions, moved: {}, winner: null },
+    })),
+    random,
+  )
+  return openQuestion(raced, "race", 0, now)
+}
+
+/** The first 3 correct answers move +3 / +2 / +1; whoever crosses the line first (fastest answer) wins. */
+const runRace = (state: RoomState, now: number): RoomState => {
+  const { phase, game } = state
+  const question = currentQuestion(state)
+  if (phase._tag !== "Answering" || !game?.race || !question || question.kind !== "mc") return state
+  const results = scoreChoice(question, game.answers).map((r) => ({ ...r, points: 0 }))
+  const moved: Record<PlayerId, number> = {}
+  const positions = { ...game.race.positions }
+  for (const r of results) {
+    const step = r.correct ? (RACE_MOVES[r.rank - 1] ?? 0) : 0
+    if (step > 0) {
+      moved[r.playerId] = step
+      positions[r.playerId] = (positions[r.playerId] ?? 0) + step
+    }
+  }
+  // Results are in answer order, so the first to cross is the fastest.
+  const winner = results.find((r) => (positions[r.playerId] ?? 0) >= RACE_LENGTH && moved[r.playerId])?.playerId ?? null
+  return {
+    ...state,
+    game: { ...game, results, race: { positions, moved, winner } },
+    phase: { _tag: "Run", q: phase.q, deadline: now + RUN_MS },
+  }
+}
+
+/** Race order: the winner, then furthest along, then game score. Without a race, by score. */
+export const ranking = (state: RoomState): PlayerId[] => {
+  const game = state.game
+  const score = (id: PlayerId) => game?.scores[id] ?? 0
+  const race = game?.race
+  return [...state.players]
+    .map((p) => p.id)
+    .sort((a, b) => {
+      if (race) {
+        if (race.winner === a) return -1
+        if (race.winner === b) return 1
+        const byPosition = (race.positions[b] ?? 0) - (race.positions[a] ?? 0)
+        if (byPosition !== 0) return byPosition
+      }
+      return score(b) - score(a)
+    })
+}
+
+/** Game over. A race that hit the question cap goes to the runner furthest along. */
+const finishGame = (state: RoomState): RoomState => {
+  const race = state.game?.race
+  const decided =
+    race && !race.winner ? withGame(state, (g) => ({ race: { ...race, winner: ranking(state)[0] ?? null } })) : state
+  return { ...expirePowerUps(decided), phase: { _tag: "Results" } }
+}
+
 /** Score the question and start walking the reveal. */
 const reveal = (state: RoomState, now: number): RoomState => {
   const { phase, game } = state
+  if (phase._tag === "Answering" && phase.round === "race") return runRace(state, now)
   const question = currentQuestion(state)
   if (phase._tag !== "Answering" || !game || !question) return state
   const results = question.kind === "number" ? scoreNumber(question, game.answers) : scoreChoice(question, game.answers)
@@ -293,7 +386,8 @@ const closeIfAllActed = (state: RoomState, now: number, random: Random): RoomSta
 }
 
 const validAnswer = (question: Question, value: AnswerValue): boolean => {
-  if (question.kind === "number") return value._tag === "Guess" && value.value >= question.min && value.value <= question.max
+  if (question.kind === "number")
+    return value._tag === "Guess" && value.value >= question.min && value.value <= question.max
   return value._tag === "Choice" && value.index >= 0 && value.index < optionsOf(question).length
 }
 
@@ -339,14 +433,17 @@ export const tick = (state: RoomState, now: number, random: Random): RoomState =
       if (next) return { ...state, phase: { ...phase, step: next[0], deadline: now + next[1] } }
       if (phase.q + 1 < (state.game?.questions.length ?? 0)) return openQuestion(state, phase.round, phase.q + 1, now)
       // The race finale (milestone 6) will follow round 3 instead of going straight to Results.
-      const ended = expirePowerUps(state)
-      if (phase.round === "race") return { ...ended, phase: { _tag: "Results" } }
-      return { ...ended, phase: { _tag: "RoundEnd", round: phase.round, deadline: now + ROUND_END_MS } }
+      if (phase.round === "race") return finishGame(state)
+      return { ...expirePowerUps(state), phase: { _tag: "RoundEnd", round: phase.round, deadline: now + ROUND_END_MS } }
     }
     case "RoundEnd":
       return phase.round < CATEGORY_ROUNDS
         ? openVote(state, (phase.round + 1) as CategoryRound, now, random)
-        : { ...state, phase: { _tag: "Results" } }
+        : startRace(state, now, random)
+    case "Run": {
+      const done = state.game?.race?.winner || phase.q + 1 >= (state.game?.questions.length ?? 0)
+      return done ? finishGame(state) : openQuestion(state, "race", phase.q + 1, now)
+    }
   }
 }
 

@@ -7,12 +7,15 @@ export const byScore = (players: readonly PlayerSummary[]) => [...players].sort(
 export const Scoreboard = ({
   players,
   deltas,
+  ordered = false,
 }: {
   players: readonly PlayerSummary[]
   deltas?: ReadonlyMap<PlayerId, number>
+  /** Keep the given order (e.g. race finish) instead of sorting by score. */
+  ordered?: boolean
 }) => (
   <ol className="flex flex-col gap-3">
-    {byScore(players).map((p, i) => {
+    {(ordered ? players : byScore(players)).map((p, i) => {
       const delta = deltas?.get(p.id) ?? 0
       return (
         <li

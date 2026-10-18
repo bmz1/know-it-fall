@@ -246,7 +246,7 @@ Each milestone ends playable on real phones; the set editor comes late because a
 
 - [ ] **Power-up limit:** is the per-round power-up random (assumed here) or picked by the player? Does an unused one expire at round end (assumed) or carry over?
 - [ ] **Race movement:** only the top 3 correct move. Should other correct answers move +1, or wrong answers step back 1? Slow players may otherwise never move.
-- [ ] **Race power-ups:** one power-up for the whole race is assumed. Is one enough for a 10-question finale, or should the race hand out a second at halfway?
+- [x] **Race power-ups:** one power-up for the whole race, like any round (decided Oct 18, 2026).
 - [ ] **Set selection:** does the host log in on the TV so the VIP picks from the author's sets, or does a set get a share code anyone can enter?
 - [ ] **VIP leaves:** pass VIP to the next player by join order?
 - [ ] **Reconnect window:** how long is a dropped player's slot held: the rest of the game, or 2 minutes?

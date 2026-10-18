@@ -91,7 +91,23 @@ const VoteStage = {
   forcedBy: Schema.optional(PlayerId), // the player whose veto forced the winner
 }
 
-const RoundEndStage = Schema.TaggedStruct("RoundEnd", { round: RoundNumber, deadline: Schema.Number })
+/** The race finale's track: every runner's position, and how far they moved on the last question. */
+export const RaceTrack = Schema.Struct({
+  length: Schema.Number,
+  runners: Schema.Array(Schema.Struct({ playerId: PlayerId, position: Schema.Number, moved: Schema.Number })),
+})
+export type RaceTrack = typeof RaceTrack.Type
+
+const RoundEndStage = Schema.TaggedStruct("RoundEnd", {
+  round: RoundNumber,
+  deadline: Schema.Number,
+  race: Schema.optional(RaceTrack), // after round 3: the head starts
+})
+
+const ResultsStage = Schema.TaggedStruct("Results", {
+  ranking: Schema.Array(PlayerId), // race finish order, else by score
+  raceWinner: Schema.optional(PlayerId),
+})
 
 export const Attack = Schema.Struct({ from: PlayerId, target: PlayerId, effect: PowerUp })
 export type Attack = typeof Attack.Type
@@ -114,6 +130,7 @@ const TargetingStage = {
   deadline: Schema.Number,
   deciding: Schema.Array(PlayerId), // connected players still holding a power-up who haven't attacked or held
   taken: Schema.Array(PlayerId), // already targeted this question; one effect per target
+  track: Schema.optional(RaceTrack), // race questions only
 }
 
 /** The correct answer as revealed: an option index, or the number for closest number. */
@@ -132,6 +149,7 @@ export const HostStage = Schema.Union([
     deadline: Schema.Number,
     answered: Schema.Array(PlayerId),
     hits: Schema.Array(Schema.Struct({ target: PlayerId, effect: PowerUp })), // the TV shows who is hit, not by whom
+    track: Schema.optional(RaceTrack), // race questions only
   }),
   Schema.TaggedStruct("Reveal", {
     question: PublicQuestion,
@@ -142,7 +160,17 @@ export const HostStage = Schema.Union([
     ...RevealedAnswer,
     results: Schema.Array(AnswerResult),
   }),
-  Schema.TaggedStruct("Results", {}),
+  // The race's reveal: the correct answer, then the runners move.
+  Schema.TaggedStruct("Run", {
+    question: PublicQuestion,
+    deadline: Schema.Number,
+    correctIndex: Schema.Int,
+    attacks: Schema.Array(Attack),
+    results: Schema.Array(AnswerResult),
+    track: RaceTrack,
+    winner: Schema.optional(PlayerId), // set when someone crossed the line on this question
+  }),
+  ResultsStage,
 ])
 export type HostStage = typeof HostStage.Type
 
@@ -173,7 +201,18 @@ export const PlayerStage = Schema.Union([
       }),
     ),
   }),
-  Schema.TaggedStruct("Results", {}),
+  Schema.TaggedStruct("Run", {
+    question: PublicQuestion,
+    deadline: Schema.Number,
+    correctIndex: Schema.Int,
+    answer: Schema.optional(AnswerValue),
+    correct: Schema.Boolean,
+    moved: Schema.Number,
+    position: Schema.Number,
+    length: Schema.Number,
+    winner: Schema.optional(PlayerId),
+  }),
+  ResultsStage,
 ])
 export type PlayerStage = typeof PlayerStage.Type
 
@@ -217,6 +256,10 @@ export const FREEZE_TAPS = 10
 export const BOMB_TAPS = 3
 export const CATEGORY_ROUNDS = 3
 export const BALLOT_SIZE = 4
+export const RACE_LENGTH = 15
+export const RACE_HEAD_START = 4
+export const RACE_MOVES = [3, 2, 1]
+export const RACE_QUESTIONS = 10
 
 // R2 key for a player's avatar (PNG drawing or JPEG selfie); served by the Worker at /api/avatars/<key>.
 export const avatarKey = (roomCode: string, playerId: string) => `rooms/${roomCode}/${playerId}`

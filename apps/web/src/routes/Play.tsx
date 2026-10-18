@@ -10,6 +10,7 @@ import { PlayBallot } from "@/play/PlayBallot"
 import { PlayResults } from "@/play/PlayResults"
 import { PlayReveal } from "@/play/PlayReveal"
 import { PlayRoundEnd } from "@/play/PlayRoundEnd"
+import { PlayRun } from "@/play/PlayRun"
 import { PlayTargeting, PowerUpCard } from "@/play/PlayTargeting"
 import { useRoom, type PlayerView } from "@/room"
 import { MAX_AVATAR_BYTES, MAX_NAME_LENGTH, MIN_PLAYERS, type ClientMsg } from "@kif/protocol"
@@ -45,10 +46,12 @@ const PlayScreen = ({ code }: { code: string }) => {
         <PlayTargeting stage={view.stage} view={view} offset={offset} send={send} />
       ) : view.stage._tag === "Answering" && view.me ? (
         <PlayAnswering stage={view.stage} me={view.me} players={view.players} offset={offset} send={send} />
+      ) : view.stage._tag === "Run" && view.me ? (
+        <PlayRun stage={view.stage} me={view.me.id} players={view.players} />
       ) : view.stage._tag === "Reveal" ? (
         <PlayReveal stage={view.stage} />
       ) : view.stage._tag === "Results" ? (
-        <PlayResults view={view} />
+        <PlayResults stage={view.stage} view={view} />
       ) : view.me ? (
         <Lobby view={view} send={send} />
       ) : (

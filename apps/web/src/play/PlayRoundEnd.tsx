@@ -11,7 +11,17 @@ export const PlayRoundEnd = ({ stage, view }: { stage: RoundEnd; view: PlayerVie
       <p className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Round {stage.round} done</p>
       <p className="text-6xl font-black">#{place}</p>
       <p className="text-2xl font-bold tabular-nums">{view.me?.score.toLocaleString()} points</p>
-      {place === 1 && <p className="text-muted-foreground">You're in the lead. Everyone is coming for you.</p>}
+      {stage.race ? (
+        <p className="text-muted-foreground">
+          Race finale next! Your head start:{" "}
+          <span className="font-bold text-foreground">
+            {(stage.race.runners.find((r) => r.playerId === view.me?.id)?.position ?? 0).toFixed(1).replace(/\.0$/, "")}
+          </span>{" "}
+          of {stage.race.length}
+        </p>
+      ) : (
+        place === 1 && <p className="text-muted-foreground">You're in the lead. Everyone is coming for you.</p>
+      )}
     </div>
   )
 }

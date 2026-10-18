@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils"
 import type { HostStage, PlayerSummary } from "@kif/protocol"
 import { Check } from "lucide-react"
 import { QuestionHeader } from "./QuestionHeader"
+import { RaceTrack } from "./RaceTrack"
 
 type Answering = Extract<HostStage, { _tag: "Answering" }>
 
@@ -43,27 +44,41 @@ export const HostAnswering = ({
         })}
       </div>
     )}
-    <footer className="flex flex-wrap justify-center gap-6">
-      {players.map((p) => {
-        const done = stage.answered.includes(p.id)
-        const hit = stage.hits.find((h) => h.target === p.id)
-        return (
-          <div key={p.id} className="flex flex-col items-center gap-1">
-            <div className="relative">
-              <Avatar player={p} className={cn("size-20 transition", !done && "grayscale")} />
-              {hit && !done && (
-                <span className="absolute -top-3 -left-3 rounded-full bg-background p-1.5">
-                  <PowerUpIcon powerUp={hit.effect} className="size-7 animate-pulse" />
-                </span>
-              )}
-              {done && (
-                <Check className="absolute -right-2 -bottom-2 size-8 rounded-full bg-emerald-500 p-1 text-white" />
-              )}
+    {stage.track ? (
+      <RaceTrack
+        compact
+        track={stage.track}
+        players={players}
+        badge={(id) => {
+          const hit = stage.hits.find((h) => h.target === id)
+          if (stage.answered.includes(id))
+            return <Check className="size-6 rounded-full bg-emerald-500 p-1 text-white" />
+          return hit ? <PowerUpIcon powerUp={hit.effect} className="size-6 animate-pulse" /> : null
+        }}
+      />
+    ) : (
+      <footer className="flex flex-wrap justify-center gap-6">
+        {players.map((p) => {
+          const done = stage.answered.includes(p.id)
+          const hit = stage.hits.find((h) => h.target === p.id)
+          return (
+            <div key={p.id} className="flex flex-col items-center gap-1">
+              <div className="relative">
+                <Avatar player={p} className={cn("size-20 transition", !done && "grayscale")} />
+                {hit && !done && (
+                  <span className="absolute -top-3 -left-3 rounded-full bg-background p-1.5">
+                    <PowerUpIcon powerUp={hit.effect} className="size-7 animate-pulse" />
+                  </span>
+                )}
+                {done && (
+                  <Check className="absolute -right-2 -bottom-2 size-8 rounded-full bg-emerald-500 p-1 text-white" />
+                )}
+              </div>
+              <span className="text-lg font-medium">{p.name}</span>
             </div>
-            <span className="text-lg font-medium">{p.name}</span>
-          </div>
-        )
-      })}
-    </footer>
+          )
+        })}
+      </footer>
+    )}
   </main>
 )

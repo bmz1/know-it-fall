@@ -27,6 +27,8 @@ export type Phase =
   | { _tag: "Answering"; round: Round; q: number; openedAt: number; deadline: number }
   | { _tag: "Reveal"; round: Round; q: number; step: RevealStep; deadline: number }
   | { _tag: "RoundEnd"; round: CategoryRound; deadline: number }
+  /** The race's runner animation after each race question. */
+  | { _tag: "Run"; q: number; deadline: number }
   | { _tag: "Results" }
 
 export interface Answer {
@@ -57,13 +59,22 @@ export interface GameState {
   /** Scored outcome of the current question, set when its reveal starts. */
   results: AnswerResult[]
   scores: Record<PlayerId, number>
+  /** Set when the race finale is set up, after round 3. */
+  race: RaceState | null
+}
+
+export interface RaceState {
+  positions: Record<PlayerId, number>
+  /** How far each runner moved on the last race question. */
+  moved: Record<PlayerId, number>
+  winner: PlayerId | null
 }
 
 /**
  * Bump whenever RoomState's shape changes: a room saved by an older deploy is
  * then treated as expired instead of crashing the new code.
  */
-export const STATE_VERSION = 4
+export const STATE_VERSION = 5
 
 export interface RoomState {
   version: number

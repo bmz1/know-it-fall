@@ -1,5 +1,7 @@
 import {
   correctIndexOf,
+  RACE_LENGTH,
+  type RaceTrack,
   type CategoryInfo,
   optionsOf,
   type HostStage,
@@ -10,7 +12,7 @@ import {
   type RevealStep,
   type ServerMsg,
 } from "@kif/protocol"
-import { currentQuestion, EFFECT_MS, REVEAL_STEPS } from "./game.js"
+import { currentQuestion, EFFECT_MS, headStarts, ranking, REVEAL_STEPS } from "./game.js"
 import { vipId } from "./lobby.js"
 import { connectedPlayers, type Player, type RoomState } from "./state.js"
 
@@ -83,6 +85,45 @@ const ballot = (state: RoomState) => {
   }
 }
 
+const track = (state: RoomState): RaceTrack | undefined => {
+  const race = state.game?.race
+  if (!race) return undefined
+  return {
+    length: RACE_LENGTH,
+    runners: state.players.map((p) => ({
+      playerId: p.id,
+      position: race.positions[p.id] ?? 0,
+      moved: race.moved[p.id] ?? 0,
+    })),
+  }
+}
+
+/** The track rides along on race phases only. */
+const raceTrack = (state: RoomState) => {
+  const t = "round" in state.phase && state.phase.round === "race" ? track(state) : undefined
+  return t ? { track: t } : {}
+}
+
+const results = (state: RoomState) => {
+  const winner = state.game?.race?.winner
+  return { _tag: "Results" as const, ranking: ranking(state), ...(winner ? { raceWinner: winner } : {}) }
+}
+
+const roundEnd = (state: RoomState) => {
+  const { phase } = state
+  if (phase._tag !== "RoundEnd") return undefined
+  // After round 3 the race is not set up yet; show the head starts it will use.
+  if (phase.round !== 3 || !state.game?.set.race.length) {
+    return { _tag: "RoundEnd" as const, round: phase.round, deadline: phase.deadline }
+  }
+  const starts = headStarts(state)
+  const race: RaceTrack = {
+    length: RACE_LENGTH,
+    runners: state.players.map((p) => ({ playerId: p.id, position: starts[p.id] ?? 0, moved: 0 })),
+  }
+  return { _tag: "RoundEnd" as const, round: phase.round, deadline: phase.deadline, race }
+}
+
 const targeting = (state: RoomState) => {
   const { phase, game } = state
   const q = currentQuestion(state)
@@ -95,6 +136,7 @@ const targeting = (state: RoomState) => {
       .filter((p) => game.powerUps[p.id] && !game.holding.includes(p.id))
       .map((p) => p.id),
     taken: game.attacks.map((a) => a.target),
+    ...raceTrack(state),
   }
 }
 
@@ -103,13 +145,16 @@ const hostStage = (state: RoomState): HostStage => {
   const question = publicQuestion(state)
   switch (phase._tag) {
     case "Lobby":
-      return { _tag: "Lobby", ...(phase.countdownDeadline !== null ? { countdownDeadline: phase.countdownDeadline } : {}) }
+      return {
+        _tag: "Lobby",
+        ...(phase.countdownDeadline !== null ? { countdownDeadline: phase.countdownDeadline } : {}),
+      }
     case "Vote":
       return ballot(state)!
     case "RoundEnd":
-      return { _tag: "RoundEnd", round: phase.round, deadline: phase.deadline }
+      return roundEnd(state)!
     case "Targeting":
-      return targeting(state) ?? { _tag: "Results" }
+      return targeting(state) ?? results(state)
     case "Answering":
       if (!question || !game) break
       return {
@@ -118,7 +163,22 @@ const hostStage = (state: RoomState): HostStage => {
         deadline: phase.deadline,
         answered: Object.keys(game.answers) as PlayerId[],
         hits: game.attacks.map((a) => ({ target: a.target, effect: a.effect })),
+        ...raceTrack(state),
       }
+    case "Run": {
+      const t = track(state)
+      if (!question || !game || !t) break
+      return {
+        _tag: "Run",
+        question,
+        deadline: phase.deadline,
+        correctIndex: revealedAnswer(state).correctIndex,
+        attacks: game.attacks,
+        results: game.results,
+        track: t,
+        ...(game.race?.winner ? { winner: game.race.winner } : {}),
+      }
+    }
     case "Reveal": {
       if (!question || !game) break
       const distribution = question.options.map(() => 0)
@@ -137,7 +197,7 @@ const hostStage = (state: RoomState): HostStage => {
       }
     }
   }
-  return { _tag: "Results" }
+  return results(state)
 }
 
 const playerStage = (state: RoomState, id: PlayerId): PlayerStage => {
@@ -146,16 +206,35 @@ const playerStage = (state: RoomState, id: PlayerId): PlayerStage => {
   const answer = game?.answers[id]?.value
   switch (phase._tag) {
     case "Lobby":
-      return { _tag: "Lobby", ...(phase.countdownDeadline !== null ? { countdownDeadline: phase.countdownDeadline } : {}) }
+      return {
+        _tag: "Lobby",
+        ...(phase.countdownDeadline !== null ? { countdownDeadline: phase.countdownDeadline } : {}),
+      }
     case "Vote": {
       const b = ballot(state)
       if (b) return { ...b, canVeto: !!game && !game.vetoUsed.includes(id) }
       break
     }
     case "RoundEnd":
-      return { _tag: "RoundEnd", round: phase.round, deadline: phase.deadline }
+      return roundEnd(state)!
     case "Targeting":
-      return targeting(state) ?? { _tag: "Results" }
+      return targeting(state) ?? results(state)
+    case "Run": {
+      if (!question || !game?.race) break
+      const mine = game.results.find((r) => r.playerId === id)
+      return {
+        _tag: "Run",
+        question,
+        deadline: phase.deadline,
+        correctIndex: revealedAnswer(state).correctIndex,
+        ...(answer ? { answer } : {}),
+        correct: mine?.correct ?? false,
+        moved: game.race.moved[id] ?? 0,
+        position: game.race.positions[id] ?? 0,
+        length: RACE_LENGTH,
+        ...(game.race.winner ? { winner: game.race.winner } : {}),
+      }
+    }
     case "Answering": {
       if (!question || !game) break
       const attack = game.attacks.find((a) => a.target === id)
@@ -191,7 +270,7 @@ const playerStage = (state: RoomState, id: PlayerId): PlayerStage => {
       }
     }
   }
-  return { _tag: "Results" }
+  return results(state)
 }
 
 export type HostView = Extract<ServerMsg, { _tag: "HostView" }>

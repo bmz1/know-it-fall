@@ -4,7 +4,11 @@ import { describe, expect, it } from "vitest"
 import {
   ANSWER_MS,
   EFFECT_MS,
+  headStarts,
   nextDeadline,
+  RACE_ANSWER_MS,
+  ranking,
+  RUN_MS,
   NUMBER_ANSWER_MS,
   REVEAL_STEPS,
   ROUND_END_MS,
@@ -317,6 +321,115 @@ describe("power-ups", () => {
     s = advance(s)
     expect(s.phase).toMatchObject({ _tag: "Vote", round: 2 })
     expect(Object.keys(s.game?.powerUps ?? {})).toHaveLength(2)
+  })
+})
+
+describe("race finale", () => {
+  const RACE_SET: GameSet = {
+    ...SET,
+    race: Array.from({ length: 10 }, (_, i) => ({
+      id: `r${i}`,
+      kind: "mc" as const,
+      prompt: "?",
+      options: ["a", "b", "c", "d"],
+      correct: 1,
+    })),
+  }
+  /** Straight to the race's first question with these final scores (player n gets scores[n-1]). */
+  const race = (scores: number[]) => {
+    let s = startGame(lobby(scores.length), RACE_SET, 1000, zero)
+    s = {
+      ...s,
+      game: { ...s.game!, scores: Object.fromEntries(scores.map((x, i) => [id(i + 1), x])) },
+      phase: { _tag: "RoundEnd", round: 3, deadline: 5000 },
+    }
+    return { roundEnd: s, started: tick(s, 5000, zero) }
+  }
+  const toAnswering = (s: RoomState) => {
+    while (s.phase._tag === "Targeting") s = advance(s)
+    return s
+  }
+  const raceAnswer = (s: RoomState, n: number, index: number, dt = n) =>
+    run(submitAnswer(s, id(n), question(s).id, choice(index), at(s) - RACE_ANSWER_MS + dt, zero))
+  const pos = (s: RoomState) => s.game?.race?.positions
+
+  it("gives head starts by final rank: 4 for the leader, 0 for last, ties share the better", () => {
+    const { roundEnd } = race([3000, 1000, 0])
+    expect(headStarts(roundEnd)).toEqual({ [id(1)]: 4, [id(2)]: 2, [id(3)]: 0 })
+    expect(headStarts(race([500, 500, 0, 0, 100]).roundEnd)).toEqual({
+      [id(1)]: 4,
+      [id(2)]: 4,
+      [id(5)]: 2,
+      [id(3)]: 1,
+      [id(4)]: 1,
+    })
+    expect(hostView(roundEnd).stage).toMatchObject({ _tag: "RoundEnd", round: 3, race: { length: 15 } })
+  })
+
+  it("starts with one power-up each and race questions on a 12s clock", () => {
+    const { started } = race([3000, 1000, 0])
+    expect(started.phase).toMatchObject({ _tag: "Targeting", round: "race", q: 0 })
+    expect(Object.keys(started.game?.powerUps ?? {})).toHaveLength(3)
+    expect(hostView(started).stage).toMatchObject({ _tag: "Targeting", track: { length: 15 } })
+    const s = toAnswering(started)
+    expect(s.phase._tag === "Answering" && s.phase.deadline - s.phase.openedAt).toBe(RACE_ANSWER_MS)
+    expect(question(s).id).toBe("r0")
+  })
+
+  it("moves the first 3 correct answers +3 / +2 / +1 and leaves everyone else", () => {
+    let s = toAnswering(race([0, 0, 0, 0, 0]).started)
+    s = raceAnswer(s, 5, 1, 1)
+    s = raceAnswer(s, 1, 0, 2) // wrong
+    s = raceAnswer(s, 3, 1, 3)
+    s = raceAnswer(s, 2, 1, 4)
+    s = raceAnswer(s, 4, 1, 5) // 4th correct: stays
+    expect(s.phase).toMatchObject({ _tag: "Run", q: 0, deadline: at(s) })
+    expect(at(s)).toBeGreaterThan(0)
+    expect(s.game?.race?.moved).toEqual({ [id(5)]: 3, [id(3)]: 2, [id(2)]: 1 })
+    expect(pos(s)).toMatchObject({ [id(1)]: 4, [id(5)]: 7, [id(3)]: 6, [id(2)]: 5, [id(4)]: 4 })
+    expect(playerView(s, id(5)).stage).toMatchObject({ _tag: "Run", correct: true, moved: 3, position: 7, correctIndex: 1 })
+    expect(s.game?.scores).toEqual({ [id(1)]: 0, [id(2)]: 0, [id(3)]: 0, [id(4)]: 0, [id(5)]: 0 })
+  })
+
+  it("ends when someone crosses; if several cross on one question, the faster answer wins", () => {
+    let s = toAnswering(race([0, 0, 0]).started)
+    s = { ...s, game: { ...s.game!, race: { ...s.game!.race!, positions: { [id(1)]: 13, [id(2)]: 14, [id(3)]: 2 } } } }
+    s = raceAnswer(s, 2, 0, 1) // wrong
+    s = raceAnswer(s, 1, 1, 2) // 13 + 3 = 16
+    s = raceAnswer(s, 3, 1, 3)
+    expect(s.game?.race?.winner).toBe(id(1))
+    expect(hostView(s).stage).toMatchObject({ _tag: "Run", winner: id(1) })
+    s = advance(s)
+    expect(s.phase._tag).toBe("Results")
+    expect(hostView(s).stage).toEqual({ _tag: "Results", ranking: [id(1), id(2), id(3)], raceWinner: id(1) })
+
+    let t = toAnswering(race([0, 0, 0]).started)
+    t = { ...t, game: { ...t.game!, race: { ...t.game!.race!, positions: { [id(1)]: 14, [id(2)]: 14, [id(3)]: 0 } } } }
+    t = raceAnswer(t, 2, 1, 1) // first correct: +3 → 17
+    t = raceAnswer(t, 1, 1, 2) // second: +2 → 16, also across
+    t = raceAnswer(t, 3, 0, 3)
+    expect(t.game?.race?.winner).toBe(id(2))
+  })
+
+  it("after 10 questions with no finisher, the furthest runner wins, then game score", () => {
+    let s = race([100, 300, 200]).started
+    for (let q = 0; q < 10; q++) {
+      s = toAnswering(s)
+      s = advance(s) // nobody answers
+      expect(s.phase._tag).toBe("Run")
+      s = advance(s)
+    }
+    expect(s.phase._tag).toBe("Results")
+    expect(ranking(s)).toEqual([id(2), id(3), id(1)]) // head starts 4 / 2 / 0 by score
+    expect(hostView(s).stage).toMatchObject({ _tag: "Results", raceWinner: id(2) })
+    expect(s.game?.powerUps).toEqual({})
+  })
+
+  it("skips straight to Results when the set has no race questions", () => {
+    let s = startGame(lobby(2), SET, 1000, zero)
+    s = { ...s, phase: { _tag: "RoundEnd", round: 3, deadline: 5000 } }
+    expect(tick(s, 5000, zero).phase._tag).toBe("Results")
+    expect(RUN_MS).toBeGreaterThan(0)
   })
 })
 
