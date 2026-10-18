@@ -6,7 +6,7 @@ import { Gavel } from "lucide-react"
 
 type Ballot = Extract<HostStage, { _tag: "Vote" }>
 
-/** The category vote; one player's once-per-game veto can force the winner. */
+/** The category vote; once per game, any player can force the winner against the majority. */
 export const HostBallot = ({
   stage,
   players,
@@ -28,7 +28,7 @@ export const HostBallot = ({
           <div className="animate-in fade-in slide-in-from-top-4 flex items-center gap-5 text-5xl font-black text-rose-400">
             <Gavel className="size-14" />
             <Avatar player={forcer} className="size-24" />
-            {forcer.name} used their veto!
+            {forcer.name} forced it!
           </div>
         ) : (
           <p className="text-4xl font-bold text-muted-foreground">Next up…</p>
@@ -46,7 +46,7 @@ export const HostBallot = ({
         <p className="text-2xl font-semibold uppercase tracking-widest text-amber-400">Round {stage.round} of 3</p>
         <h1 className="text-6xl font-black">Vote for the next category</h1>
         <p className="text-2xl text-muted-foreground">
-          Majority wins, ties are random… unless someone plays their one veto and forces a category.
+          Majority wins, ties are random… unless someone forces a category. Everyone can, once per game.
         </p>
       </header>
       <TimerBar key={`vote-${stage.round}`} deadline={stage.deadline} offset={offset} />

@@ -176,7 +176,7 @@ export const submitVeto = (
 ): Effect.Effect<RoomState, Rejection> => {
   const problem = openVoteFor(state, id, categoryId, now)
   if (problem) return reject(problem)
-  if (state.game!.vetoUsed.includes(id)) return reject("You already used your veto this game")
+  if (state.game!.vetoUsed.includes(id)) return reject("You already forced a category this game")
   if (state.phase._tag !== "Vote") return reject("Voting is closed")
   const spent = withGame(state, (g) => ({ vetoUsed: [...g.vetoUsed, id] }))
   return Effect.succeed(announceWinner(spent, state.phase.round, state.phase.options, categoryId, now, id))

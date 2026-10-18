@@ -35,7 +35,7 @@ export const PlayBallot = ({
     return (
       <div className="mt-24 flex flex-col items-center gap-3 text-center">
         <p className="text-muted-foreground">
-          {stage.forcedBy === me ? "You forced it!" : stage.forcedBy ? "Vetoed in!" : "Next up"}
+          {stage.forcedBy === me ? "You forced it!" : stage.forcedBy ? "Forced!" : "Next up"}
         </p>
         <p className="animate-in zoom-in-75 text-5xl font-black">{name}</p>
       </div>
@@ -49,7 +49,9 @@ export const PlayBallot = ({
         <p className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Round {stage.round} of 3</p>
         <h2 className="text-2xl font-black">Vote!</h2>
         <p className="text-sm text-muted-foreground">
-          {stage.canVeto ? "Or use your one veto this game to force a category." : "You've used your veto this game."}
+          {stage.canVeto
+            ? "Or force a category, whatever the vote says. Once per game."
+            : "You've already forced a category this game."}
         </p>
       </div>
       <div className="flex flex-col gap-3">
@@ -71,7 +73,7 @@ export const PlayBallot = ({
               {stage.canVeto && (
                 <button
                   type="button"
-                  aria-label={armed === c.id ? `Tap again to force ${c.name}` : `Veto: force ${c.name}`}
+                  aria-label={armed === c.id ? `Tap again to force ${c.name}` : `Force ${c.name}`}
                   onClick={() => {
                     if (armed !== c.id) return setArmed(c.id)
                     setArmed(null)
@@ -83,7 +85,7 @@ export const PlayBallot = ({
                   )}
                 >
                   <Gavel className="size-5" />
-                  {armed === c.id ? "Force it!" : "Veto"}
+                  {armed === c.id ? "Sure?" : "Force"}
                 </button>
               )}
             </div>
