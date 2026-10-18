@@ -14,8 +14,15 @@ export type Round = CategoryRound | "race"
 
 export type Phase =
   | { _tag: "Lobby"; countdownDeadline: number | null; forced: boolean }
-  | { _tag: "Veto"; round: CategoryRound; candidates: string[]; deadline: number }
-  | { _tag: "Vote"; round: CategoryRound; options: string[]; deadline: number; winner: string | null }
+  | {
+      _tag: "Vote"
+      round: CategoryRound
+      options: string[]
+      deadline: number
+      winner: string | null
+      /** Set when a player's veto forced the winner instead of the majority. */
+      forcedBy: PlayerId | null
+    }
   | { _tag: "Answering"; round: Round; q: number; deadline: number }
   | { _tag: "Reveal"; round: Round; q: number; step: RevealStep; deadline: number }
   | { _tag: "RoundEnd"; round: CategoryRound; deadline: number }
@@ -31,10 +38,8 @@ export interface GameState {
   /** The DO's own copy of the set, loaded once at game start. */
   set: GameSet
   playedCategories: string[]
-  /** Players who have spent their one veto this game. */
+  /** Players who have spent their one veto (forcing a category) this game. */
   vetoUsed: PlayerId[]
-  /** This round's strikes, category id → who struck it; the first veto per category wins. */
-  vetoes: Record<string, PlayerId>
   /** This round's votes, player → category id. */
   votes: Record<PlayerId, string>
   category: { id: string; name: string }
@@ -51,7 +56,7 @@ export interface GameState {
  * Bump whenever RoomState's shape changes: a room saved by an older deploy is
  * then treated as expired instead of crashing the new code.
  */
-export const STATE_VERSION = 2
+export const STATE_VERSION = 3
 
 export interface RoomState {
   version: number

@@ -23,7 +23,6 @@ import {
   type RoomState,
 } from "./state.js"
 
-export const VETO_MS = 5_000
 export const VOTE_MS = 10_000
 /** How long the TV shows the winning category before the round starts. */
 export const VOTE_RESULT_MS = 2_500
@@ -76,9 +75,6 @@ const shuffled = <A>(items: readonly A[], random: Random): A[] => {
   return out
 }
 
-const hasVetoLeft = (state: RoomState) =>
-  connectedPlayers(state).some((p) => !state.game?.vetoUsed.includes(p.id))
-
 /** Play the chosen category: its first 6 questions, starting now. */
 const startRound = (state: RoomState, round: CategoryRound, categoryId: string, now: number): RoomState => {
   const category = state.game?.set.categories.find((c) => c.id === categoryId)
@@ -92,9 +88,16 @@ const startRound = (state: RoomState, round: CategoryRound, categoryId: string, 
 }
 
 /** Show the winning category for a moment; the alarm then starts the round. */
-const announceWinner = (state: RoomState, round: CategoryRound, options: string[], winner: string, now: number) => ({
+const announceWinner = (
+  state: RoomState,
+  round: CategoryRound,
+  options: string[],
+  winner: string,
+  now: number,
+  forcedBy: PlayerId | null = null,
+): RoomState => ({
   ...state,
-  phase: { _tag: "Vote" as const, round, options, deadline: now + VOTE_RESULT_MS, winner },
+  phase: { _tag: "Vote", round, options, deadline: now + VOTE_RESULT_MS, winner, forcedBy },
 })
 
 /** Majority wins; ties are broken randomly. */
@@ -109,35 +112,24 @@ const decideVote = (state: RoomState, now: number, random: Random): RoomState =>
   return announceWinner(state, phase.round, phase.options, winner, now)
 }
 
-/** Veto time is up (or nobody can veto any more): vote on what is left. */
-const closeVeto = (state: RoomState, now: number): RoomState => {
-  const { phase, game } = state
-  if (phase._tag !== "Veto" || !game) return state
-  const options = phase.candidates.filter((id) => !game.vetoes[id])
-  if (options.length === 1) return announceWinner(state, phase.round, options, options[0]!, now)
-  return { ...state, phase: { _tag: "Vote", round: phase.round, options, deadline: now + VOTE_MS, winner: null } }
-}
-
-/** A fresh ballot of up to 4 unplayed categories; vetoes come first, then the vote. */
-const openVeto = (state: RoomState, round: CategoryRound, now: number, random: Random): RoomState => {
+/** A fresh ballot of up to 4 unplayed categories to vote on. */
+const openVote = (state: RoomState, round: CategoryRound, now: number, random: Random): RoomState => {
   if (!state.game) return state
-  const candidates = shuffled(playableCategories(state.game), random)
+  const options = shuffled(playableCategories(state.game), random)
     .slice(0, BALLOT_SIZE)
     .map((c) => c.id)
-  if (candidates.length === 0) return { ...state, phase: { _tag: "Results" } }
-  const reset = withGame(state, () => ({ vetoes: {}, votes: {} }))
-  if (candidates.length === 1) return announceWinner(reset, round, candidates, candidates[0]!, now)
-  const veto: RoomState = { ...reset, phase: { _tag: "Veto", round, candidates, deadline: now + VETO_MS } }
-  return hasVetoLeft(veto) ? veto : closeVeto(veto, now)
+  if (options.length === 0) return { ...state, phase: { _tag: "Results" } }
+  const reset = withGame(state, () => ({ votes: {} }))
+  if (options.length === 1) return announceWinner(reset, round, options, options[0]!, now)
+  return { ...reset, phase: { _tag: "Vote", round, options, deadline: now + VOTE_MS, winner: null, forcedBy: null } }
 }
 
-/** The countdown ran out: copy the set in, zero the scores and open round 1's ballot. */
+/** The countdown ran out: copy the set in, zero the scores and open round 1's vote. */
 export const startGame = (state: RoomState, set: GameSet, now: number, random: Random): RoomState => {
   const game: GameState = {
     set,
     playedCategories: [],
     vetoUsed: [],
-    vetoes: {},
     votes: {},
     category: { id: "", name: "" },
     questions: [],
@@ -145,28 +137,17 @@ export const startGame = (state: RoomState, set: GameSet, now: number, random: R
     results: [],
     scores: Object.fromEntries(state.players.map((p) => [p.id, 0])),
   }
-  return openVeto({ ...state, game }, 1, now, random)
+  return openVote({ ...state, game }, 1, now, random)
 }
 
 const isPlayer = (state: RoomState, id: PlayerId) => state.players.some((p) => p.id === id)
 
-export const submitVeto = (
-  state: RoomState,
-  id: PlayerId,
-  categoryId: string,
-  now: number,
-): Effect.Effect<RoomState, Rejection> => {
+const openVoteFor = (state: RoomState, id: PlayerId, categoryId: string, now: number) => {
   const { phase, game } = state
-  if (phase._tag !== "Veto" || !game || now > phase.deadline) return reject("Vetoing is closed")
-  if (!isPlayer(state, id)) return reject("You are not in this game")
-  if (game.vetoUsed.includes(id)) return reject("You already used your veto this game")
-  if (!phase.candidates.includes(categoryId)) return reject("That category is not on the ballot")
-  // Bounced vetoes are not spent.
-  if (game.vetoes[categoryId]) return reject("Someone already struck that one")
-  const left = phase.candidates.filter((c) => !game.vetoes[c] && c !== categoryId)
-  if (left.length === 0) return reject("You can't strike the last category")
-  const struck = withGame(state, (g) => ({ vetoUsed: [...g.vetoUsed, id], vetoes: { ...g.vetoes, [categoryId]: id } }))
-  return Effect.succeed(left.length === 1 || !hasVetoLeft(struck) ? closeVeto(struck, now) : struck)
+  if (phase._tag !== "Vote" || phase.winner !== null || !game || now > phase.deadline) return "Voting is closed"
+  if (!isPlayer(state, id)) return "You are not in this game"
+  if (!phase.options.includes(categoryId)) return "That category is not on the ballot"
+  return null
 }
 
 /** Votes can change until the vote closes; it closes early once everyone has voted. */
@@ -177,12 +158,28 @@ export const submitVote = (
   now: number,
   random: Random,
 ): Effect.Effect<RoomState, Rejection> => {
-  const { phase, game } = state
-  if (phase._tag !== "Vote" || phase.winner !== null || !game || now > phase.deadline) return reject("Voting is closed")
-  if (!isPlayer(state, id)) return reject("You are not in this game")
-  if (!phase.options.includes(categoryId)) return reject("That category is not on the ballot")
+  const problem = openVoteFor(state, id, categoryId, now)
+  if (problem) return reject(problem)
   const voted = withGame(state, (g) => ({ votes: { ...g.votes, [id]: categoryId } }))
   return Effect.succeed(closeIfAllActed(voted, now, random))
+}
+
+/**
+ * The veto: once per game, a player forces a category through, overriding the
+ * vote. The first veto ends the vote on the spot, so two can never collide.
+ */
+export const submitVeto = (
+  state: RoomState,
+  id: PlayerId,
+  categoryId: string,
+  now: number,
+): Effect.Effect<RoomState, Rejection> => {
+  const problem = openVoteFor(state, id, categoryId, now)
+  if (problem) return reject(problem)
+  if (state.game!.vetoUsed.includes(id)) return reject("You already used your veto this game")
+  if (state.phase._tag !== "Vote") return reject("Voting is closed")
+  const spent = withGame(state, (g) => ({ vetoUsed: [...g.vetoUsed, id] }))
+  return Effect.succeed(announceWinner(spent, state.phase.round, state.phase.options, categoryId, now, id))
 }
 
 /** Score the question and start walking the reveal. */
@@ -207,8 +204,6 @@ const closeIfAllActed = (state: RoomState, now: number, random: Random): RoomSta
   const connected = connectedPlayers(state)
   if (!game || connected.length === 0) return state
   switch (phase._tag) {
-    case "Veto":
-      return hasVetoLeft(state) ? state : closeVeto(state, now)
     case "Vote":
       return phase.winner === null && connected.every((p) => game.votes[p.id]) ? decideVote(state, now, random) : state
     case "Answering":
@@ -253,8 +248,6 @@ export const tick = (state: RoomState, now: number, random: Random): RoomState =
   const { phase } = state
   if (!("deadline" in phase) || now < phase.deadline) return state
   switch (phase._tag) {
-    case "Veto":
-      return closeVeto(state, now)
     case "Vote":
       return phase.winner === null ? decideVote(state, now, random) : startRound(state, phase.round, phase.winner, now)
     case "Answering":
@@ -270,7 +263,7 @@ export const tick = (state: RoomState, now: number, random: Random): RoomState =
     }
     case "RoundEnd":
       return phase.round < CATEGORY_ROUNDS
-        ? openVeto(state, (phase.round + 1) as CategoryRound, now, random)
+        ? openVote(state, (phase.round + 1) as CategoryRound, now, random)
         : { ...state, phase: { _tag: "Results" } }
   }
 }

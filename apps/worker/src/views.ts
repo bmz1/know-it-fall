@@ -66,35 +66,21 @@ const categories = (state: RoomState, ids: readonly string[]): CategoryInfo[] =>
     return c ? [{ id: c.id, name: c.name }] : []
   })
 
-const vetoList = (state: RoomState) =>
-  Object.entries(state.game?.vetoes ?? {}).map(([categoryId, playerId]) => ({ categoryId, playerId }))
-
 const ballot = (state: RoomState) => {
   const { phase } = state
-  if (phase._tag === "Veto") {
-    return {
-      _tag: "Veto" as const,
-      round: phase.round,
-      candidates: categories(state, phase.candidates),
-      vetoes: vetoList(state),
-      deadline: phase.deadline,
-    }
+  if (phase._tag !== "Vote") return undefined
+  return {
+    _tag: "Vote" as const,
+    round: phase.round,
+    options: categories(state, phase.options),
+    votes: (Object.entries(state.game?.votes ?? {}) as [PlayerId, string][]).map(([playerId, categoryId]) => ({
+      categoryId,
+      playerId,
+    })),
+    deadline: phase.deadline,
+    ...(phase.winner !== null ? { winner: phase.winner } : {}),
+    ...(phase.forcedBy !== null ? { forcedBy: phase.forcedBy } : {}),
   }
-  if (phase._tag === "Vote") {
-    return {
-      _tag: "Vote" as const,
-      round: phase.round,
-      options: categories(state, phase.options),
-      vetoes: vetoList(state),
-      votes: (Object.entries(state.game?.votes ?? {}) as [PlayerId, string][]).map(([playerId, categoryId]) => ({
-        categoryId,
-        playerId,
-      })),
-      deadline: phase.deadline,
-      ...(phase.winner !== null ? { winner: phase.winner } : {}),
-    }
-  }
-  return undefined
 }
 
 const hostStage = (state: RoomState): HostStage => {
@@ -103,7 +89,6 @@ const hostStage = (state: RoomState): HostStage => {
   switch (phase._tag) {
     case "Lobby":
       return { _tag: "Lobby", ...(phase.countdownDeadline !== null ? { countdownDeadline: phase.countdownDeadline } : {}) }
-    case "Veto":
     case "Vote":
       return ballot(state)!
     case "RoundEnd":
@@ -143,14 +128,9 @@ const playerStage = (state: RoomState, id: PlayerId): PlayerStage => {
   switch (phase._tag) {
     case "Lobby":
       return { _tag: "Lobby", ...(phase.countdownDeadline !== null ? { countdownDeadline: phase.countdownDeadline } : {}) }
-    case "Veto": {
-      const b = ballot(state)
-      if (b?._tag === "Veto") return { ...b, canVeto: !!game && !game.vetoUsed.includes(id) }
-      break
-    }
     case "Vote": {
       const b = ballot(state)
-      if (b?._tag === "Vote") return b
+      if (b) return { ...b, canVeto: !!game && !game.vetoUsed.includes(id) }
       break
     }
     case "RoundEnd":

@@ -36,7 +36,7 @@ describe("seat", () => {
 
   it("refuses new phones once the game started, but lets old ones back in", () => {
     const s = startGame(run(forceStart(withPlayers(2), id(1), 0)), SAMPLE_SET, START_COUNTDOWN_MS, () => 0)
-    expect(s.phase._tag).toBe("Veto")
+    expect(s.phase._tag).toBe("Vote")
     expect(rejected(seat(s, undefined, { id: id(9), token: "t9" }))).toBe(true)
     expect(run(seat(s, "t2", { id: id(9), token: "t9" })).playerId).toBe(id(2))
   })

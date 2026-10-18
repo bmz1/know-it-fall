@@ -13,7 +13,6 @@ import {
   submitVeto,
   submitVote,
   tick,
-  VETO_MS,
   VOTE_MS,
   VOTE_RESULT_MS,
 } from "./game.js"
@@ -59,7 +58,7 @@ const lobby = (n: number): RoomState => {
 const at = (s: RoomState) => nextDeadline(s)!
 const advance = (s: RoomState) => tick(s, at(s), zero)
 
-/** Through veto and vote (nobody acts; ties → first option) to the round's first question. */
+/** Through the vote (nobody votes; tie → first option) to the round's first question. */
 const toQuestions = (s: RoomState) => {
   while (s.phase._tag !== "Answering") s = advance(s)
   return s
@@ -130,83 +129,39 @@ describe("scoreNumber", () => {
   })
 })
 
-describe("veto", () => {
-  const veto = (n: number) => startGame(lobby(n), SET, 1000, zero)
-
-  it("opens round 1 with a ballot of 4 unplayed categories", () => {
-    const s = veto(3)
-    expect(s.phase).toMatchObject({ _tag: "Veto", round: 1, deadline: 1000 + VETO_MS })
-    expect(s.phase._tag === "Veto" && s.phase.candidates).toHaveLength(4)
-  })
-
-  it("lets each player strike once per game; a bounced veto is not spent", () => {
-    let s = veto(3)
-    const [c1, c2] = s.phase._tag === "Veto" ? s.phase.candidates : []
-    s = run(submitVeto(s, id(1), c1!, 1100))
-    expect(rejected(submitVeto(s, id(1), c2!, 1200))).toBe(true) // already used
-    expect(rejected(submitVeto(s, id(2), c1!, 1200))).toBe(true) // already struck
-    s = run(submitVeto(s, id(2), c2!, 1300)) // the bounce did not spend it
-    expect(s.game?.vetoes).toEqual({ [c1!]: id(1), [c2!]: id(2) })
-  })
-
-  it("never strikes the last category, and moves on once nobody can veto", () => {
-    let s = veto(4)
-    const cs = s.phase._tag === "Veto" ? s.phase.candidates : []
-    s = run(submitVeto(s, id(1), cs[0]!, 1100))
-    s = run(submitVeto(s, id(2), cs[1]!, 1200))
-    // Two left; striking one more leaves a single category, which wins outright.
-    s = run(submitVeto(s, id(3), cs[2]!, 1300))
-    expect(s.phase).toMatchObject({ _tag: "Vote", options: [cs[3]], winner: cs[3], deadline: 1300 + VOTE_RESULT_MS })
-  })
-
-  it("closes early once no connected player has a veto left", () => {
-    let s = veto(2)
-    const cs = s.phase._tag === "Veto" ? s.phase.candidates : []
-    s = run(submitVeto(s, id(1), cs[0]!, 1100))
-    expect(s.phase._tag).toBe("Veto")
-    s = setPresence(s, id(2), false, 1200, zero)
-    expect(s.phase).toMatchObject({ _tag: "Vote", options: cs.slice(1), winner: null, deadline: 1200 + VOTE_MS })
-  })
-
-  it("skips the veto in later rounds when everyone already used theirs", () => {
-    let s = veto(2)
-    const cs = s.phase._tag === "Veto" ? s.phase.candidates : []
-    s = run(submitVeto(s, id(1), cs[0]!, 1100))
-    s = run(submitVeto(s, id(2), cs[1]!, 1200))
-    s = toQuestions(s)
-    for (let q = 0; q < 6; q++) s = finishReveal(tick(s, at(s), zero))
-    expect(s.phase._tag).toBe("RoundEnd")
-    expect(advance(s).phase).toMatchObject({ _tag: "Vote", round: 2 })
-  })
-})
-
 describe("vote", () => {
-  const vote = (n: number) => advance(startGame(lobby(n), SET, 1000, zero))
+  const vote = (n: number) => startGame(lobby(n), SET, 1000, zero)
   const options = (s: RoomState) => (s.phase._tag === "Vote" ? s.phase.options : [])
+
+  it("opens round 1 straight on a 4-category vote", () => {
+    const s = vote(3)
+    expect(s.phase).toMatchObject({ _tag: "Vote", round: 1, deadline: 1000 + VOTE_MS, winner: null })
+    expect(options(s)).toHaveLength(4)
+  })
 
   it("lets players change their vote and closes once everyone voted", () => {
     let s = vote(3)
     const [a, b] = options(s)
-    s = run(submitVote(s, id(1), a!, 7000, zero))
-    s = run(submitVote(s, id(1), b!, 7100, zero))
-    s = run(submitVote(s, id(2), b!, 7200, zero))
+    s = run(submitVote(s, id(1), a!, 2000, zero))
+    s = run(submitVote(s, id(1), b!, 2100, zero))
+    s = run(submitVote(s, id(2), b!, 2200, zero))
     expect(s.phase).toMatchObject({ _tag: "Vote", winner: null })
-    s = run(submitVote(s, id(3), a!, 7300, zero))
-    expect(s.phase).toMatchObject({ _tag: "Vote", winner: b, deadline: 7300 + VOTE_RESULT_MS })
-    expect(rejected(submitVote(s, id(3), b!, 7400, zero))).toBe(true)
+    s = run(submitVote(s, id(3), a!, 2300, zero))
+    expect(s.phase).toMatchObject({ _tag: "Vote", winner: b, forcedBy: null, deadline: 2300 + VOTE_RESULT_MS })
+    expect(rejected(submitVote(s, id(3), b!, 2400, zero))).toBe(true)
   })
 
   it("breaks ties randomly among the leaders", () => {
     let s = vote(2)
     const [a, b] = options(s)
-    s = run(submitVote(s, id(1), a!, 7000, zero))
-    expect(run(submitVote(s, id(2), b!, 7100, () => 0.99)).phase).toMatchObject({ winner: b })
-    expect(run(submitVote(s, id(2), b!, 7100, () => 0)).phase).toMatchObject({ winner: a })
+    s = run(submitVote(s, id(1), a!, 2000, zero))
+    expect(run(submitVote(s, id(2), b!, 2100, () => 0.99)).phase).toMatchObject({ winner: b })
+    expect(run(submitVote(s, id(2), b!, 2100, () => 0)).phase).toMatchObject({ winner: a })
   })
 
   it("rejects categories that are not on the ballot", () => {
-    const s = vote(2)
-    expect(rejected(submitVote(s, id(1), "nope", 7000, zero))).toBe(true)
+    expect(rejected(submitVote(vote(2), id(1), "nope", 2000, zero))).toBe(true)
+    expect(rejected(submitVeto(vote(2), id(1), "nope", 2000))).toBe(true)
   })
 
   it("starts the round with the winner after the announcement", () => {
@@ -217,6 +172,41 @@ describe("vote", () => {
     s = advance(s)
     expect(s.phase).toMatchObject({ _tag: "Answering", round: 1, q: 0 })
     expect(s.game?.category.id).toBe(a)
+  })
+})
+
+describe("veto", () => {
+  const vote = (n: number) => startGame(lobby(n), SET, 1000, zero)
+  const options = (s: RoomState) => (s.phase._tag === "Vote" ? s.phase.options : [])
+
+  it("forces a category over the majority and ends the vote at once", () => {
+    let s = vote(3)
+    const [a, b] = options(s)
+    s = run(submitVote(s, id(1), a!, 2000, zero))
+    s = run(submitVote(s, id(2), a!, 2100, zero))
+    s = run(submitVeto(s, id(3), b!, 2200))
+    expect(s.phase).toMatchObject({ _tag: "Vote", winner: b, forcedBy: id(3), deadline: 2200 + VOTE_RESULT_MS })
+    expect(s.game?.vetoUsed).toEqual([id(3)])
+  })
+
+  it("can't be played once the vote is decided, so the first veto wins", () => {
+    let s = vote(3)
+    const [a, b] = options(s)
+    s = run(submitVeto(s, id(1), a!, 2000))
+    expect(rejected(submitVeto(s, id(2), b!, 2100))).toBe(true)
+    expect(s.game?.vetoUsed).toEqual([id(1)])
+  })
+
+  it("is spent for the whole game", () => {
+    let s = vote(2)
+    s = run(submitVeto(s, id(1), options(s)[0]!, 2000))
+    s = toQuestions(s)
+    for (let q = 0; q < 6; q++) s = finishReveal(advance(s))
+    expect(s.phase._tag).toBe("RoundEnd")
+    s = advance(s)
+    expect(s.phase).toMatchObject({ _tag: "Vote", round: 2 })
+    expect(rejected(submitVeto(s, id(1), options(s)[0]!, at(s) - 1))).toBe(true)
+    expect(run(submitVeto(s, id(2), options(s)[0]!, at(s) - 1)).phase).toMatchObject({ forcedBy: id(2) })
   })
 })
 
@@ -323,12 +313,13 @@ describe("views", () => {
     expect(hostView(s).stage).toMatchObject({ _tag: "Reveal", distribution: [], correctIndex: -1, answer: 50 })
   })
 
-  it("shows the ballot with who vetoed what", () => {
+  it("shows the ballot, and who forced the winner", () => {
     let s = startGame(lobby(2), SET, 1000, zero)
-    const c = s.phase._tag === "Veto" ? s.phase.candidates[0]! : ""
+    const c = s.phase._tag === "Vote" ? s.phase.options[1]! : ""
+    expect(playerView(s, id(1)).stage).toMatchObject({ _tag: "Vote", canVeto: true })
     s = run(submitVeto(s, id(1), c, 1100))
-    expect(hostView(s).stage).toMatchObject({ _tag: "Veto", vetoes: [{ categoryId: c, playerId: id(1) }] })
-    expect(playerView(s, id(1)).stage).toMatchObject({ _tag: "Veto", canVeto: false })
-    expect(playerView(s, id(2)).stage).toMatchObject({ _tag: "Veto", canVeto: true })
+    expect(hostView(s).stage).toMatchObject({ _tag: "Vote", winner: c, forcedBy: id(1) })
+    expect(playerView(s, id(1)).stage).toMatchObject({ _tag: "Vote", canVeto: false })
+    expect(playerView(s, id(2)).stage).toMatchObject({ _tag: "Vote", canVeto: true })
   })
 })

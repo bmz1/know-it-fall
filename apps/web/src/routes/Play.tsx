@@ -33,7 +33,7 @@ const PlayScreen = ({ code }: { code: string }) => {
         <Loader2 className="mx-auto mt-24 size-10 animate-spin text-muted-foreground" aria-label="Connecting" />
       ) : view.stage._tag !== "Lobby" && !view.me ? (
         <p className="mt-24 text-center text-muted-foreground">This game has already started.</p>
-      ) : (view.stage._tag === "Veto" || view.stage._tag === "Vote") && view.me ? (
+      ) : view.stage._tag === "Vote" && view.me ? (
         <PlayBallot stage={view.stage} me={view.me.id} offset={offset} send={send} />
       ) : view.stage._tag === "RoundEnd" ? (
         <PlayRoundEnd stage={view.stage} view={view} />

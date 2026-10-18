@@ -27,7 +27,7 @@ const HostScreen = ({ code }: { code: string }) => {
           <HostLobby code={code} players={players} />
           <Countdown deadline={stage.countdownDeadline} offset={offset} />
         </>
-      ) : stage._tag === "Veto" || stage._tag === "Vote" ? (
+      ) : stage._tag === "Vote" ? (
         <HostBallot stage={stage} players={players} offset={offset} />
       ) : stage._tag === "RoundEnd" ? (
         <HostRoundEnd stage={stage} players={players} />

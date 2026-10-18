@@ -17,7 +17,7 @@ Know-It-Fall is a web party trivia game for 8–10 friends in one room: a shared
 | Scoring | Correctness first, then rank bonus by answer order |
 | Closest number | Points by distance rank; speed only breaks ties |
 | Power-ups | Freeze, gloop, bomb; every player gets one per round, no earning; players target anyone |
-| Category choice | Majority vote; each player has 1 veto per game, used before the vote |
+| Category choice | Majority vote; each player has 1 veto per game that forces a category through the vote |
 | Finale | Running-track race, separate question pool, power-ups still active |
 | Disconnects | Auto-skip the question; slot is held for reconnect |
 | AI-generated sets | Not in v1 |
@@ -36,8 +36,8 @@ Three category rounds of 6 questions, then a race finale; the leader is everyone
 
 ### Category round
 
-1. **Veto (pre-vote, 5s).** The TV shows 4 candidate categories. Any player may spend their single per-game veto to strike one. First veto per category wins; a second veto on the same category is bounced and not spent.
-2. **Vote (10s).** Players vote among what's left; majority wins, ties broken randomly. The TV shows who vetoed what.
+1. **Vote (10s).** The TV shows 4 candidate categories and players vote; votes can change until it closes. Majority wins, ties broken randomly. It closes early once everyone has voted.
+2. **Veto (during the vote).** Once per game, a player can spend their veto to force a category, overriding the majority. The first veto ends the vote on the spot, so two can't collide. The TV announces who used it.
 3. The round plays 6 questions from that category.
 
 ### Each question
@@ -87,10 +87,10 @@ A full game runs about 17–18 minutes, leaving roughly 2 minutes of slack under
 | Segment | Math | Duration |
 | --- | --- | --- |
 | Lobby | join, draw, ready | \~3 min |
-| Category rounds | 3 × (5s veto + 10s vote + 6 × 30s questions) | \~9 min 45s |
+| Category rounds | 3 × (10s vote + 6 × 30s questions) | \~9 min 30s |
 | Race finale | up to 10 × (5s target + 12s answer + 4s animation) | \~3 min 30s |
 | Final results | podium, awards | \~1 min |
-| **Total** |  | **\~17 min 15s** |
+| **Total** |  | **\~17 min** |
 
 A 30s question = 5s targeting + 15s answering + 10s reveal. Closest-number questions add 5s each.
 
@@ -114,8 +114,7 @@ Every timed phase stores a `deadline` and sets a DO alarm; the alarm handler adv
 ```ts
 type Phase =
   | { _tag: "Lobby" }
-  | { _tag: "Veto"; round: 1 | 2 | 3; candidates: CategoryId[]; deadline: number }
-  | { _tag: "Vote"; round: 1 | 2 | 3; options: CategoryId[]; deadline: number }
+  | { _tag: "Vote"; round: 1 | 2 | 3; options: CategoryId[]; deadline: number; winner: CategoryId | null; forcedBy: PlayerId | null }
   | { _tag: "Targeting"; round: Round; q: number; deadline: number }
   | { _tag: "Answering"; round: Round; q: number; deadline: number }
   | { _tag: "Reveal"; round: Round; q: number; step: RevealStep; deadline: number }
@@ -127,7 +126,7 @@ type Round = 1 | 2 | 3 | "race"
 ```
 
 - Race targeting and answering reuse `Targeting` and `Answering` with `round: "race"`.
-- Each power-up is handed out on entering a round (`Veto` for rounds 1–3, the first race `Targeting` for the race) and cleared on `RoundEnd` or `Results`.
+- Each power-up is handed out on entering a round (`Vote` for rounds 1–3, the first race `Targeting` for the race) and cleared on `RoundEnd` or `Results`.
 - `Targeting` is skipped when no connected player still holds a power-up.
 - `Reveal` walks its steps (attacks → distribution → correct answer → order → deltas) on short alarms, so the TV just renders the current step.
 
@@ -155,7 +154,7 @@ export const ClientMsg = Schema.Union([
   Schema.TaggedStruct("Ready", { ready: Schema.Boolean }),
   Schema.TaggedStruct("ForceStart", {}),             // VIP only
   Schema.TaggedStruct("PickSet", { setId: Schema.String }), // VIP only
-  Schema.TaggedStruct("Veto", { categoryId: Schema.String }),
+  Schema.TaggedStruct("Veto", { categoryId: Schema.String }), // force this category through the vote
   Schema.TaggedStruct("Vote", { categoryId: Schema.String }),
   Schema.TaggedStruct("Target", { targetId: PlayerId, powerUp: PowerUp }),
   Schema.TaggedStruct("Answer", { questionId: Schema.String, value: AnswerValue }),

@@ -24,7 +24,7 @@ export const ClientMsg = Schema.Union([
   Schema.TaggedStruct("Ready", { ready: Schema.Boolean }),
   Schema.TaggedStruct("ForceStart", {}), // VIP only
   Schema.TaggedStruct("PickSet", { setId: Schema.String }), // VIP only
-  Schema.TaggedStruct("Veto", { categoryId: Schema.String }),
+  Schema.TaggedStruct("Veto", { categoryId: Schema.String }), // once per game: force this category through the vote
   Schema.TaggedStruct("Vote", { categoryId: Schema.String }),
   Schema.TaggedStruct("Target", { targetId: PlayerId, powerUp: PowerUp }),
   Schema.TaggedStruct("Answer", { questionId: Schema.String, value: AnswerValue }),
@@ -81,20 +81,13 @@ export type CategoryInfo = typeof CategoryInfo.Type
 
 const RoundNumber = Schema.Literals([1, 2, 3])
 
-const VetoStage = {
-  round: RoundNumber,
-  candidates: Schema.Array(CategoryInfo),
-  vetoes: Schema.Array(Schema.Struct({ categoryId: Schema.String, playerId: PlayerId })),
-  deadline: Schema.Number,
-}
-
 const VoteStage = {
   round: RoundNumber,
   options: Schema.Array(CategoryInfo),
-  vetoes: Schema.Array(Schema.Struct({ categoryId: Schema.String, playerId: PlayerId })),
   votes: Schema.Array(Schema.Struct({ categoryId: Schema.String, playerId: PlayerId })),
   deadline: Schema.Number,
   winner: Schema.optional(Schema.String), // set once the vote is decided, shown briefly before the round
+  forcedBy: Schema.optional(PlayerId), // the player whose veto forced the winner
 }
 
 const RoundEndStage = Schema.TaggedStruct("RoundEnd", { round: RoundNumber, deadline: Schema.Number })
@@ -107,7 +100,6 @@ const RevealedAnswer = {
 
 export const HostStage = Schema.Union([
   LobbyStage,
-  Schema.TaggedStruct("Veto", VetoStage),
   Schema.TaggedStruct("Vote", VoteStage),
   RoundEndStage,
   Schema.TaggedStruct("Answering", {
@@ -129,8 +121,7 @@ export type HostStage = typeof HostStage.Type
 
 export const PlayerStage = Schema.Union([
   LobbyStage,
-  Schema.TaggedStruct("Veto", { ...VetoStage, canVeto: Schema.Boolean }),
-  Schema.TaggedStruct("Vote", VoteStage),
+  Schema.TaggedStruct("Vote", { ...VoteStage, canVeto: Schema.Boolean }),
   RoundEndStage,
   Schema.TaggedStruct("Answering", {
     question: PublicQuestion,

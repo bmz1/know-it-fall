@@ -2,11 +2,11 @@ import { Avatar } from "@/components/Avatar"
 import { TimerBar } from "@/components/TimerBar"
 import { cn } from "@/lib/utils"
 import type { HostStage, PlayerSummary } from "@kif/protocol"
-import { Ban } from "lucide-react"
+import { Gavel } from "lucide-react"
 
-type Ballot = Extract<HostStage, { _tag: "Veto" | "Vote" }>
+type Ballot = Extract<HostStage, { _tag: "Vote" }>
 
-/** Veto (strike one, once per game) and then vote, on the same 4-card ballot. */
+/** The category vote; one player's once-per-game veto can force the winner. */
 export const HostBallot = ({
   stage,
   players,
@@ -17,73 +17,60 @@ export const HostBallot = ({
   offset: number
 }) => {
   const byId = new Map(players.map((p) => [p.id, p]))
-  const isVeto = stage._tag === "Veto"
-  const winner = stage._tag === "Vote" ? stage.winner : undefined
-  const cards = isVeto ? stage.candidates : stage.options
-  const struck = stage.vetoes.filter((v) => !cards.some((c) => c.id === v.categoryId) || isVeto)
+  const { winner } = stage
+  const forcer = stage.forcedBy ? byId.get(stage.forcedBy) : undefined
+
+  if (winner) {
+    const name = stage.options.find((c) => c.id === winner)?.name
+    return (
+      <main className="flex min-h-svh flex-col items-center justify-center gap-10 p-12 text-center">
+        {forcer ? (
+          <div className="animate-in fade-in slide-in-from-top-4 flex items-center gap-5 text-5xl font-black text-rose-400">
+            <Gavel className="size-14" />
+            <Avatar player={forcer} className="size-24" />
+            {forcer.name} used their veto!
+          </div>
+        ) : (
+          <p className="text-4xl font-bold text-muted-foreground">Next up…</p>
+        )}
+        <div className="animate-in zoom-in-75 w-2/3 rounded-3xl bg-amber-400 py-20 text-8xl font-black text-black">
+          {name}
+        </div>
+      </main>
+    )
+  }
 
   return (
     <main className="flex min-h-svh flex-col gap-10 p-12">
       <header className="flex flex-col gap-3">
         <p className="text-2xl font-semibold uppercase tracking-widest text-amber-400">Round {stage.round} of 3</p>
-        <h1 className="text-6xl font-black">
-          {winner ? "Next up…" : isVeto ? "Veto a category!" : "Vote for the next category"}
-        </h1>
+        <h1 className="text-6xl font-black">Vote for the next category</h1>
         <p className="text-2xl text-muted-foreground">
-          {winner ? "" : isVeto ? "Everyone gets one veto per game. Use it wisely." : "Majority wins. Ties are random."}
+          Majority wins, ties are random… unless someone plays their one veto and forces a category.
         </p>
       </header>
-      {!winner && <TimerBar key={`${stage._tag}-${stage.round}`} deadline={stage.deadline} offset={offset} />}
-
-      <div className={cn("grid flex-1 gap-6", winner ? "place-items-center" : "grid-cols-2")}>
-        {cards
-          .filter((c) => !winner || c.id === winner)
-          .map((c) => {
-            const veto = isVeto ? stage.vetoes.find((v) => v.categoryId === c.id) : undefined
-            const voters = stage._tag === "Vote" ? stage.votes.filter((v) => v.categoryId === c.id) : []
-            const vetoer = veto && byId.get(veto.playerId)
-            return (
-              <div
-                key={c.id}
-                className={cn(
-                  "relative flex flex-col justify-between gap-6 rounded-3xl bg-card p-8 transition duration-500",
-                  veto && "opacity-40",
-                  winner && "animate-in zoom-in-75 w-2/3 bg-amber-400 py-20 text-center text-black",
-                )}
-              >
-                <span className={cn("text-5xl font-black", veto && "line-through", winner && "text-8xl")}>
-                  {c.name}
-                </span>
-                {vetoer && (
-                  <div className="flex items-center gap-3 text-2xl font-semibold text-rose-400">
-                    <Ban className="size-8" /> Vetoed by <Avatar player={vetoer} className="size-12" /> {vetoer.name}
+      <TimerBar key={`vote-${stage.round}`} deadline={stage.deadline} offset={offset} />
+      <div className="grid flex-1 grid-cols-2 gap-6">
+        {stage.options.map((c) => {
+          const voters = stage.votes.filter((v) => v.categoryId === c.id)
+          return (
+            <div key={c.id} className={cn("flex flex-col justify-between gap-6 rounded-3xl bg-card p-8")}>
+              <span className="text-5xl font-black">{c.name}</span>
+              {voters.length > 0 && (
+                <div className="flex items-center gap-4">
+                  <span className="text-4xl font-black tabular-nums">{voters.length}</span>
+                  <div className="flex -space-x-3">
+                    {voters.map((v) => {
+                      const p = byId.get(v.playerId)
+                      return p ? <Avatar key={v.playerId} player={p} className="size-12 ring-2 ring-card" /> : null
+                    })}
                   </div>
-                )}
-                {!winner && voters.length > 0 && (
-                  <div className="flex items-center gap-4">
-                    <span className="text-4xl font-black tabular-nums">{voters.length}</span>
-                    <div className="flex -space-x-3">
-                      {voters.map((v) => {
-                        const p = byId.get(v.playerId)
-                        return p ? <Avatar key={v.playerId} player={p} className="size-12 ring-2 ring-card" /> : null
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )
-          })}
+                </div>
+              )}
+            </div>
+          )
+        })}
       </div>
-
-      {!isVeto && !winner && struck.length > 0 && (
-        <footer className="flex flex-wrap gap-6 text-xl text-muted-foreground">
-          {struck.map((v) => (
-            <span key={v.categoryId} className="flex items-center gap-2">
-              <Ban className="size-5 text-rose-400" /> {byId.get(v.playerId)?.name} vetoed a category
-            </span>
-          ))}
-        </footer>
-      )}
     </main>
   )
 }
