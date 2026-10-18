@@ -1,5 +1,6 @@
 import {
   correctIndexOf,
+  type CategoryInfo,
   optionsOf,
   type HostStage,
   type PlayerId,
@@ -46,15 +47,54 @@ const publicQuestion = (state: RoomState): PublicQuestion | undefined => {
     kind: q.kind,
     prompt: q.prompt,
     options: [...optionsOf(q)],
+    ...(q.kind === "number" ? { range: { min: q.min, max: q.max, ...(q.unit ? { unit: q.unit } : {}) } } : {}),
     category: game.category.name,
     index: phase.q,
     count: game.questions.length,
   }
 }
 
-const correctIndex = (state: RoomState) => {
+const revealedAnswer = (state: RoomState) => {
   const q = currentQuestion(state)
-  return q && q.kind !== "number" ? correctIndexOf(q) : -1
+  if (!q) return { correctIndex: -1 }
+  return q.kind === "number" ? { correctIndex: -1, answer: q.answer } : { correctIndex: correctIndexOf(q) }
+}
+
+const categories = (state: RoomState, ids: readonly string[]): CategoryInfo[] =>
+  ids.flatMap((cid) => {
+    const c = state.game?.set.categories.find((c) => c.id === cid)
+    return c ? [{ id: c.id, name: c.name }] : []
+  })
+
+const vetoList = (state: RoomState) =>
+  Object.entries(state.game?.vetoes ?? {}).map(([categoryId, playerId]) => ({ categoryId, playerId }))
+
+const ballot = (state: RoomState) => {
+  const { phase } = state
+  if (phase._tag === "Veto") {
+    return {
+      _tag: "Veto" as const,
+      round: phase.round,
+      candidates: categories(state, phase.candidates),
+      vetoes: vetoList(state),
+      deadline: phase.deadline,
+    }
+  }
+  if (phase._tag === "Vote") {
+    return {
+      _tag: "Vote" as const,
+      round: phase.round,
+      options: categories(state, phase.options),
+      vetoes: vetoList(state),
+      votes: (Object.entries(state.game?.votes ?? {}) as [PlayerId, string][]).map(([playerId, categoryId]) => ({
+        categoryId,
+        playerId,
+      })),
+      deadline: phase.deadline,
+      ...(phase.winner !== null ? { winner: phase.winner } : {}),
+    }
+  }
+  return undefined
 }
 
 const hostStage = (state: RoomState): HostStage => {
@@ -63,6 +103,11 @@ const hostStage = (state: RoomState): HostStage => {
   switch (phase._tag) {
     case "Lobby":
       return { _tag: "Lobby", ...(phase.countdownDeadline !== null ? { countdownDeadline: phase.countdownDeadline } : {}) }
+    case "Veto":
+    case "Vote":
+      return ballot(state)!
+    case "RoundEnd":
+      return { _tag: "RoundEnd", round: phase.round, deadline: phase.deadline }
     case "Answering":
       if (!question || !game) break
       return {
@@ -83,7 +128,7 @@ const hostStage = (state: RoomState): HostStage => {
         step: phase.step,
         deadline: phase.deadline,
         distribution,
-        correctIndex: correctIndex(state),
+        ...revealedAnswer(state),
         results: game.results,
       }
     }
@@ -98,6 +143,18 @@ const playerStage = (state: RoomState, id: PlayerId): PlayerStage => {
   switch (phase._tag) {
     case "Lobby":
       return { _tag: "Lobby", ...(phase.countdownDeadline !== null ? { countdownDeadline: phase.countdownDeadline } : {}) }
+    case "Veto": {
+      const b = ballot(state)
+      if (b?._tag === "Veto") return { ...b, canVeto: !!game && !game.vetoUsed.includes(id) }
+      break
+    }
+    case "Vote": {
+      const b = ballot(state)
+      if (b?._tag === "Vote") return b
+      break
+    }
+    case "RoundEnd":
+      return { _tag: "RoundEnd", round: phase.round, deadline: phase.deadline }
     case "Answering":
       if (!question) break
       return { _tag: "Answering", question, deadline: phase.deadline, ...(answer ? { answer } : {}) }
@@ -117,7 +174,8 @@ const playerStage = (state: RoomState, id: PlayerId): PlayerStage => {
                 correct: mine?.correct ?? false,
                 rank: mine?.rank ?? 0,
                 points: mine?.points ?? 0,
-                correctIndex: correctIndex(state),
+                ...(mine?.distance !== undefined ? { distance: mine.distance } : {}),
+                ...revealedAnswer(state),
               },
             }
           : {}),

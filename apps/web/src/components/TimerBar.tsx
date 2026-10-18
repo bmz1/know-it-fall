@@ -8,7 +8,7 @@ export const TimerBar = ({ deadline, offset, className }: { deadline: number; of
   // The total is whatever was left when this deadline first showed up.
   const [total] = useState(() => Math.max(1, deadline - (Date.now() + offset)))
   const left = Math.max(0, deadline - now)
-  const urgent = left <= 5_000
+  const urgent = left <= Math.min(5_000, total / 3)
   return (
     <div className={cn("flex items-center gap-3", className)}>
       <div className="h-3 flex-1 overflow-hidden rounded-full bg-muted">

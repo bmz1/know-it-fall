@@ -6,8 +6,10 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { PlayAnswering } from "@/play/PlayAnswering"
+import { PlayBallot } from "@/play/PlayBallot"
 import { PlayResults } from "@/play/PlayResults"
 import { PlayReveal } from "@/play/PlayReveal"
+import { PlayRoundEnd } from "@/play/PlayRoundEnd"
 import { useRoom, type PlayerView } from "@/room"
 import { MAX_AVATAR_BYTES, MAX_NAME_LENGTH, MIN_PLAYERS, type ClientMsg } from "@kif/protocol"
 import { Loader2 } from "lucide-react"
@@ -31,6 +33,10 @@ const PlayScreen = ({ code }: { code: string }) => {
         <Loader2 className="mx-auto mt-24 size-10 animate-spin text-muted-foreground" aria-label="Connecting" />
       ) : view.stage._tag !== "Lobby" && !view.me ? (
         <p className="mt-24 text-center text-muted-foreground">This game has already started.</p>
+      ) : (view.stage._tag === "Veto" || view.stage._tag === "Vote") && view.me ? (
+        <PlayBallot stage={view.stage} me={view.me.id} offset={offset} send={send} />
+      ) : view.stage._tag === "RoundEnd" ? (
+        <PlayRoundEnd stage={view.stage} view={view} />
       ) : view.stage._tag === "Answering" ? (
         <PlayAnswering stage={view.stage} offset={offset} send={send} />
       ) : view.stage._tag === "Reveal" ? (
@@ -136,7 +142,9 @@ const Lobby = ({ view, send }: { view: PlayerView; send: (msg: ClientMsg) => voi
             <Button
               variant="outline"
               className="w-full"
-              disabled={connected < MIN_PLAYERS || (view.stage._tag === "Lobby" && view.stage.countdownDeadline !== undefined)}
+              disabled={
+                connected < MIN_PLAYERS || (view.stage._tag === "Lobby" && view.stage.countdownDeadline !== undefined)
+              }
               onClick={() => send({ _tag: "ForceStart" })}
             >
               Start the game

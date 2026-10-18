@@ -1,9 +1,11 @@
 import { ConnectionBanner } from "@/components/ConnectionBanner"
 import { Countdown } from "@/components/Countdown"
 import { HostAnswering } from "@/host/HostAnswering"
+import { HostBallot } from "@/host/HostBallot"
 import { HostLobby } from "@/host/HostLobby"
 import { HostResults } from "@/host/HostResults"
 import { HostReveal } from "@/host/HostReveal"
+import { HostRoundEnd } from "@/host/HostRoundEnd"
 import { useRoom } from "@/room"
 import { Loader2 } from "lucide-react"
 
@@ -25,6 +27,10 @@ const HostScreen = ({ code }: { code: string }) => {
           <HostLobby code={code} players={players} />
           <Countdown deadline={stage.countdownDeadline} offset={offset} />
         </>
+      ) : stage._tag === "Veto" || stage._tag === "Vote" ? (
+        <HostBallot stage={stage} players={players} offset={offset} />
+      ) : stage._tag === "RoundEnd" ? (
+        <HostRoundEnd stage={stage} players={players} />
       ) : stage._tag === "Answering" ? (
         <HostAnswering stage={stage} players={players} offset={offset} />
       ) : stage._tag === "Reveal" ? (

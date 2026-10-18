@@ -49,6 +49,8 @@ export const PublicQuestion = Schema.Struct({
   kind: Schema.Literals(["mc", "tf", "number"]),
   prompt: Schema.String,
   options: Schema.Array(Schema.String), // empty for closest number
+  // Closest number only: the phone's input is clamped to this range.
+  range: Schema.optional(Schema.Struct({ min: Schema.Number, max: Schema.Number, unit: Schema.optional(Schema.String) })),
   category: Schema.String,
   index: Schema.Int, // 0-based within the round
   count: Schema.Int,
@@ -63,9 +65,10 @@ export type RevealStep = typeof RevealStep.Type
 export const AnswerResult = Schema.Struct({
   playerId: PlayerId,
   value: AnswerValue,
-  correct: Schema.Boolean,
-  rank: Schema.Int, // 1-based position among correct answers; 0 if wrong
+  correct: Schema.Boolean, // closest number: an exact hit
+  rank: Schema.Int, // 1-based position among correct answers (closest number: by distance); 0 if wrong
   points: Schema.Number,
+  distance: Schema.optional(Schema.Number), // closest number only
 })
 export type AnswerResult = typeof AnswerResult.Type
 
@@ -73,8 +76,40 @@ const LobbyStage = Schema.TaggedStruct("Lobby", {
   countdownDeadline: Schema.optional(Schema.Number), // server time; set while the start countdown runs
 })
 
+export const CategoryInfo = Schema.Struct({ id: Schema.String, name: Schema.String })
+export type CategoryInfo = typeof CategoryInfo.Type
+
+const RoundNumber = Schema.Literals([1, 2, 3])
+
+const VetoStage = {
+  round: RoundNumber,
+  candidates: Schema.Array(CategoryInfo),
+  vetoes: Schema.Array(Schema.Struct({ categoryId: Schema.String, playerId: PlayerId })),
+  deadline: Schema.Number,
+}
+
+const VoteStage = {
+  round: RoundNumber,
+  options: Schema.Array(CategoryInfo),
+  vetoes: Schema.Array(Schema.Struct({ categoryId: Schema.String, playerId: PlayerId })),
+  votes: Schema.Array(Schema.Struct({ categoryId: Schema.String, playerId: PlayerId })),
+  deadline: Schema.Number,
+  winner: Schema.optional(Schema.String), // set once the vote is decided, shown briefly before the round
+}
+
+const RoundEndStage = Schema.TaggedStruct("RoundEnd", { round: RoundNumber, deadline: Schema.Number })
+
+/** The correct answer as revealed: an option index, or the number for closest number. */
+const RevealedAnswer = {
+  correctIndex: Schema.Int, // -1 for closest number
+  answer: Schema.optional(Schema.Number), // closest number only
+}
+
 export const HostStage = Schema.Union([
   LobbyStage,
+  Schema.TaggedStruct("Veto", VetoStage),
+  Schema.TaggedStruct("Vote", VoteStage),
+  RoundEndStage,
   Schema.TaggedStruct("Answering", {
     question: PublicQuestion,
     deadline: Schema.Number,
@@ -84,8 +119,8 @@ export const HostStage = Schema.Union([
     question: PublicQuestion,
     step: RevealStep,
     deadline: Schema.Number,
-    distribution: Schema.Array(Schema.Int), // answers per option
-    correctIndex: Schema.Int,
+    distribution: Schema.Array(Schema.Int), // answers per option; empty for closest number
+    ...RevealedAnswer,
     results: Schema.Array(AnswerResult),
   }),
   Schema.TaggedStruct("Results", {}),
@@ -94,6 +129,9 @@ export type HostStage = typeof HostStage.Type
 
 export const PlayerStage = Schema.Union([
   LobbyStage,
+  Schema.TaggedStruct("Veto", { ...VetoStage, canVeto: Schema.Boolean }),
+  Schema.TaggedStruct("Vote", VoteStage),
+  RoundEndStage,
   Schema.TaggedStruct("Answering", {
     question: PublicQuestion,
     deadline: Schema.Number,
@@ -106,7 +144,13 @@ export const PlayerStage = Schema.Union([
     answer: Schema.optional(AnswerValue),
     // Only from the "correct" step on, so the phone can't spoil the TV.
     result: Schema.optional(
-      Schema.Struct({ correct: Schema.Boolean, rank: Schema.Int, points: Schema.Number, correctIndex: Schema.Int }),
+      Schema.Struct({
+        correct: Schema.Boolean,
+        rank: Schema.Int,
+        points: Schema.Number,
+        distance: Schema.optional(Schema.Number),
+        ...RevealedAnswer,
+      }),
     ),
   }),
   Schema.TaggedStruct("Results", {}),
@@ -148,6 +192,8 @@ export const MAX_NAME_LENGTH = 16
 export const MAX_AVATAR_BYTES = 100_000
 export const START_COUNTDOWN_MS = 3_000
 export const QUESTIONS_PER_ROUND = 6
+export const CATEGORY_ROUNDS = 3
+export const BALLOT_SIZE = 4
 
 // R2 key for a player's avatar (PNG drawing or JPEG selfie); served by the Worker at /api/avatars/<key>.
 export const avatarKey = (roomCode: string, playerId: string) => `rooms/${roomCode}/${playerId}`

@@ -1,4 +1,5 @@
 import { Avatar } from "@/components/Avatar"
+import { formatNumber } from "@/components/format"
 import { optionStyle } from "@/components/options"
 import { TimerBar } from "@/components/TimerBar"
 import { cn } from "@/lib/utils"
@@ -20,17 +21,27 @@ export const HostAnswering = ({
   <main className="flex min-h-svh flex-col gap-10 p-12">
     <QuestionHeader question={stage.question} />
     <TimerBar key={stage.question.id} deadline={stage.deadline} offset={offset} />
-    <div className="grid flex-1 grid-cols-2 gap-6">
-      {stage.question.options.map((option, i) => {
-        const { bg, icon: Icon } = optionStyle(i)
-        return (
-          <div key={i} className={cn("flex items-center gap-6 rounded-3xl px-10 text-5xl font-bold text-white", bg)}>
-            <Icon className="size-14 shrink-0 fill-white/30" />
-            {option}
-          </div>
-        )
-      })}
-    </div>
+    {stage.question.range ? (
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-3xl bg-card text-center">
+        <p className="text-4xl font-bold">Closest guess wins</p>
+        <p className="text-3xl text-muted-foreground">
+          Somewhere between {formatNumber(stage.question.range.min)} and{" "}
+          {formatNumber(stage.question.range.max, stage.question.range.unit)}
+        </p>
+      </div>
+    ) : (
+      <div className="grid flex-1 grid-cols-2 gap-6">
+        {stage.question.options.map((option, i) => {
+          const { bg, icon: Icon } = optionStyle(i)
+          return (
+            <div key={i} className={cn("flex items-center gap-6 rounded-3xl px-10 text-5xl font-bold text-white", bg)}>
+              <Icon className="size-14 shrink-0 fill-white/30" />
+              {option}
+            </div>
+          )
+        })}
+      </div>
+    )}
     <footer className="flex flex-wrap justify-center gap-6">
       {players.map((p) => {
         const done = stage.answered.includes(p.id)

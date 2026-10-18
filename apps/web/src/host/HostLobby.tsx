@@ -45,7 +45,10 @@ export const HostLobby = ({ code, players }: { code: string; players: readonly P
             <PlayerTile key={p.id} player={p} size="lg" />
           ))}
           {Array.from({ length: MAX_PLAYERS - players.length }, (_, i) => (
-            <div key={i} className="aspect-square w-36 justify-self-center rounded-2xl border-4 border-dashed border-muted" />
+            <div
+              key={i}
+              className="aspect-square w-36 justify-self-center rounded-2xl border-4 border-dashed border-muted"
+            />
           ))}
         </div>
       </section>

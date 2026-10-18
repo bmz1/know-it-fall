@@ -9,12 +9,16 @@ export interface Player {
   connected: boolean
 }
 
-export type Round = 1 | 2 | 3 | "race"
+export type CategoryRound = 1 | 2 | 3
+export type Round = CategoryRound | "race"
 
 export type Phase =
   | { _tag: "Lobby"; countdownDeadline: number | null; forced: boolean }
+  | { _tag: "Veto"; round: CategoryRound; candidates: string[]; deadline: number }
+  | { _tag: "Vote"; round: CategoryRound; options: string[]; deadline: number; winner: string | null }
   | { _tag: "Answering"; round: Round; q: number; deadline: number }
   | { _tag: "Reveal"; round: Round; q: number; step: RevealStep; deadline: number }
+  | { _tag: "RoundEnd"; round: CategoryRound; deadline: number }
   | { _tag: "Results" }
 
 export interface Answer {
@@ -27,6 +31,12 @@ export interface GameState {
   /** The DO's own copy of the set, loaded once at game start. */
   set: GameSet
   playedCategories: string[]
+  /** Players who have spent their one veto this game. */
+  vetoUsed: PlayerId[]
+  /** This round's strikes, category id → who struck it; the first veto per category wins. */
+  vetoes: Record<string, PlayerId>
+  /** This round's votes, player → category id. */
+  votes: Record<PlayerId, string>
   category: { id: string; name: string }
   /** The current round's questions, in play order. */
   questions: Question[]
@@ -37,7 +47,14 @@ export interface GameState {
   scores: Record<PlayerId, number>
 }
 
+/**
+ * Bump whenever RoomState's shape changes: a room saved by an older deploy is
+ * then treated as expired instead of crashing the new code.
+ */
+export const STATE_VERSION = 2
+
 export interface RoomState {
+  version: number
   code: string
   createdAt: number
   phase: Phase
@@ -55,6 +72,7 @@ export class Rejection extends Data.TaggedError("Rejection")<{ reason: string }>
 export const reject = (reason: string) => Effect.fail(new Rejection({ reason }))
 
 export const newRoom = (code: string, now: number): RoomState => ({
+  version: STATE_VERSION,
   code,
   createdAt: now,
   phase: { _tag: "Lobby", countdownDeadline: null, forced: false },

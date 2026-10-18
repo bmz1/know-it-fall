@@ -1,4 +1,5 @@
 import { Avatar } from "@/components/Avatar"
+import { formatNumber } from "@/components/format"
 import { optionStyle } from "@/components/options"
 import { cn } from "@/lib/utils"
 import type { HostStage, PlayerSummary } from "@kif/protocol"
@@ -20,6 +21,10 @@ export const HostReveal = ({ stage, players }: { stage: Reveal; players: readonl
         <Scoreboard players={players} deltas={deltas} />
       </main>
     )
+  }
+
+  if (stage.question.range && stage.answer !== undefined) {
+    return <NumberReveal stage={stage} players={players} />
   }
 
   if (stage.step === "order") {
@@ -81,7 +86,10 @@ export const HostReveal = ({ stage, players }: { stage: Reveal; players: readonl
                 {showCorrect && isCorrect && <Check className="size-16" />}
               </div>
               <div className="flex items-end gap-4">
-                <div className="h-6 rounded-full bg-white/80 transition-[width] duration-700" style={{ width: `${(count / most) * 60}%` }} />
+                <div
+                  className="h-6 rounded-full bg-white/80 transition-[width] duration-700"
+                  style={{ width: `${(count / most) * 60}%` }}
+                />
                 <span className="text-4xl font-black tabular-nums">{count}</span>
                 <div className="ml-auto flex -space-x-3">
                   {voters.map((r) => {
@@ -93,6 +101,93 @@ export const HostReveal = ({ stage, players }: { stage: Reveal; players: readonl
             </div>
           )
         })}
+      </div>
+    </main>
+  )
+}
+
+/** Closest number: guesses on a number line, then the answer, then the ranking by distance. */
+const NumberReveal = ({ stage, players }: { stage: Reveal; players: readonly PlayerSummary[] }) => {
+  const byId = new Map(players.map((p) => [p.id, p]))
+  const { min, max, unit } = stage.question.range!
+  const answer = stage.answer!
+  const pos = (v: number) => `${((v - min) / (max - min || 1)) * 100}%`
+  const guesses = stage.results.flatMap((r) => (r.value._tag === "Guess" ? [{ ...r, guess: r.value.value }] : []))
+
+  if (stage.step === "order") {
+    const ranked = [...guesses].sort((a, b) => a.rank - b.rank)
+    return (
+      <main className="flex min-h-svh flex-col gap-8 p-12">
+        <QuestionHeader question={stage.question} />
+        <h2 className="text-3xl font-bold text-muted-foreground">
+          Closest to <span className="text-foreground">{formatNumber(answer, unit)}</span>
+        </h2>
+        {ranked.length === 0 && <p className="text-4xl">Nobody guessed!</p>}
+        <ol className="grid grid-cols-2 gap-4">
+          {ranked.map((r, i) => {
+            const p = byId.get(r.playerId)
+            if (!p) return null
+            return (
+              <li
+                key={r.playerId}
+                className="animate-in fade-in slide-in-from-left-4 flex items-center gap-4 rounded-2xl bg-card p-4 fill-mode-both"
+                style={{ animationDelay: `${i * 150}ms` }}
+              >
+                <span className="w-10 text-3xl font-black text-muted-foreground">{r.rank}</span>
+                <Avatar player={p} className="size-16" />
+                <span className="flex-1 truncate text-3xl font-semibold">{p.name}</span>
+                <span className="text-right">
+                  <span className="block text-3xl font-black tabular-nums">{formatNumber(r.guess)}</span>
+                  <span
+                    className={cn("text-lg", r.distance === 0 ? "font-bold text-emerald-400" : "text-muted-foreground")}
+                  >
+                    {r.distance === 0 ? "Exact!" : `${formatNumber(r.distance ?? 0)} off`}
+                  </span>
+                </span>
+              </li>
+            )
+          })}
+        </ol>
+      </main>
+    )
+  }
+
+  return (
+    <main className="flex min-h-svh flex-col gap-10 p-12">
+      <QuestionHeader question={stage.question} />
+      <div className="flex flex-1 flex-col justify-center gap-6 px-12">
+        <div className="relative h-56">
+          {guesses.map((r, i) => {
+            const p = byId.get(r.playerId)
+            return p ? (
+              <div
+                key={r.playerId}
+                className="absolute flex -translate-x-1/2 flex-col items-center gap-1"
+                style={{ left: pos(r.guess), bottom: `${(i % 3) * 64}px` }}
+              >
+                <Avatar player={p} className="size-14 ring-2 ring-background" />
+                <span className="text-lg font-bold tabular-nums">{formatNumber(r.guess)}</span>
+              </div>
+            ) : null
+          })}
+        </div>
+        <div className="relative h-4 rounded-full bg-muted">
+          {stage.step === "correct" && (
+            <div
+              className="animate-in zoom-in-50 absolute -top-8 flex -translate-x-1/2 flex-col items-center"
+              style={{ left: pos(answer) }}
+            >
+              <div className="h-20 w-2 rounded-full bg-amber-400" />
+              <span className="mt-2 rounded-xl bg-amber-400 px-4 py-1 text-4xl font-black whitespace-nowrap text-black">
+                {formatNumber(answer, unit)}
+              </span>
+            </div>
+          )}
+        </div>
+        <div className="flex justify-between text-2xl text-muted-foreground">
+          <span>{formatNumber(min)}</span>
+          <span>{formatNumber(max, unit)}</span>
+        </div>
       </div>
     </main>
   )
