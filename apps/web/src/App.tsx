@@ -1,18 +1,22 @@
 import { Editor } from "@/routes/Editor"
 import { Home } from "@/routes/Home"
 import { Host } from "@/routes/Host"
+import { Login } from "@/routes/Login"
 import { Play } from "@/routes/Play"
+import { SetEditor } from "@/routes/SetEditor"
 
-// Three routes is not enough to justify a router dependency yet.
+// A handful of routes is still not enough to justify a router dependency.
 export const App = () => {
-  const [, section, code] = window.location.pathname.split("/")
+  const [, section, param] = window.location.pathname.split("/")
   switch (section) {
     case "host":
-      return <Host code={code?.toUpperCase()} />
+      return <Host code={param?.toUpperCase()} />
     case "play":
-      return <Play code={code?.toUpperCase()} />
+      return <Play code={param?.toUpperCase()} />
+    case "login":
+      return <Login />
     case "edit":
-      return <Editor />
+      return param ? <SetEditor id={param} /> : <Editor />
     default:
       return <Home />
   }

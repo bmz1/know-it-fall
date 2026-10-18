@@ -21,8 +21,9 @@ import {
   submitVote,
   tick,
 } from "./game.js"
-import { countdownDue, forceStart, join, seat, setReady } from "./lobby.js"
+import { countdownDue, forceStart, join, pickSet, seat, setReady, vipId } from "./lobby.js"
 import { SAMPLE_SET } from "./sample-set.js"
+import { loadSet } from "./sets.js"
 import { newRoom, STATE_VERSION, type RoomState } from "./state.js"
 import { hostView, playerView } from "./views.js"
 
@@ -71,12 +72,20 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  async claim(code: string): Promise<boolean> {
+  async claim(code: string, hostUserId: string): Promise<boolean> {
     if (await Effect.runPromise(this.load)) return false
     for (const ws of this.ctx.getWebSockets()) ws.close(4000, "room expired")
     await this.ctx.storage.deleteAll()
-    await this.ctx.storage.put<RoomState>(STATE_KEY, newRoom(code, Date.now()))
+    await this.ctx.storage.put<RoomState>(STATE_KEY, newRoom(code, Date.now(), hostUserId))
     return true
+  }
+
+  /** The host's user id, if this token belongs to the room's VIP while it is still in the lobby. */
+  async vipHostFor(token: string): Promise<string | null> {
+    const state = await Effect.runPromise(this.load)
+    const playerId = state?.seats[token]
+    if (!state || !playerId || state.phase._tag !== "Lobby" || vipId(state) !== playerId) return null
+    return state.hostUserId
   }
 
   async isActive(): Promise<boolean> {
@@ -130,8 +139,10 @@ export class Room extends DurableObject<Env> {
         const state = yield* self.load
         if (!state) return
         const now = Date.now()
-        // The set is hardcoded until authoring lands (milestone 7); then this loads it from D1.
-        yield* self.commit(countdownDue(state, now) ? startGame(state, SAMPLE_SET, now, Math.random) : tick(state, now, Math.random))
+        if (countdownDue(state, now) && state.pickedSet) {
+          // The game keeps its own copy of the set from here on.
+          yield* self.commit({ ...startGame(state, state.pickedSet, now, Math.random), pickedSet: null })
+        } else yield* self.commit(tick(state, now, Math.random))
       }),
     )
   }
@@ -188,7 +199,21 @@ export class Room extends DurableObject<Env> {
         case "ForceStart":
           return yield* self.commit(yield* forceStart(state, yield* asPlayer, now))
         case "Answer":
-          return yield* self.commit(yield* submitAnswer(state, yield* asPlayer, msg.questionId, msg.value, now, Math.random))
+          return yield* self.commit(
+            yield* submitAnswer(state, yield* asPlayer, msg.questionId, msg.value, now, Math.random),
+          )
+        case "PickSet": {
+          const id = yield* asPlayer
+          const hostUserId = state.hostUserId
+          const set =
+            msg.setId === SAMPLE_SET.id
+              ? SAMPLE_SET
+              : hostUserId
+                ? yield* Effect.promise(() => loadSet(self.env.DB, hostUserId, msg.setId))
+                : null
+          if (!set) return yield* Effect.fail({ reason: "That set doesn't exist" })
+          return yield* self.commit(yield* pickSet(state, id, set, now))
+        }
         case "Target":
           return yield* self.commit(
             yield* submitTarget(state, yield* asPlayer, msg.targetId, msg.powerUp, now, Math.random),
@@ -200,7 +225,7 @@ export class Room extends DurableObject<Env> {
         case "Vote":
           return yield* self.commit(yield* submitVote(state, yield* asPlayer, msg.categoryId, now, Math.random))
         default:
-          return yield* Effect.fail({ reason: `${msg._tag} is not implemented yet` })
+          return yield* Effect.fail({ reason: "Unknown message" })
       }
     })
   }

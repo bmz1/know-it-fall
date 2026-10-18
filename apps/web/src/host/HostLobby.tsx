@@ -3,7 +3,15 @@ import { MAX_PLAYERS, MIN_PLAYERS, type PlayerSummary } from "@kif/protocol"
 import QRCode from "qrcode"
 import { useEffect, useState } from "react"
 
-export const HostLobby = ({ code, players }: { code: string; players: readonly PlayerSummary[] }) => {
+export const HostLobby = ({
+  code,
+  players,
+  setTitle,
+}: {
+  code: string
+  players: readonly PlayerSummary[]
+  setTitle: string | undefined
+}) => {
   const joinUrl = `${location.origin}/play/${code}`
   const [qr, setQr] = useState<string | null>(null)
 
@@ -37,9 +45,17 @@ export const HostLobby = ({ code, players }: { code: string; players: readonly P
           <p className="text-2xl text-muted-foreground">
             {players.length < MIN_PLAYERS
               ? `Waiting for at least ${MIN_PLAYERS} players`
-              : `${readyCount} ready · everyone taps Ready to start`}
+              : !setTitle
+                ? "Waiting for the VIP to pick a set"
+                : `${readyCount} ready · everyone taps Ready to start`}
           </p>
         </div>
+        <p className="text-3xl">
+          <span className="text-muted-foreground">Question set: </span>
+          <span className={setTitle ? "font-bold" : "text-muted-foreground italic"}>
+            {setTitle ?? "the VIP picks on their phone"}
+          </span>
+        </p>
         <div className="grid grid-cols-5 gap-x-6 gap-y-10">
           {players.map((p) => (
             <PlayerTile key={p.id} player={p} size="lg" />

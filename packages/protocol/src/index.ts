@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 
+export * from "./rules.js"
 export * from "./set.js"
 
 export const PowerUp = Schema.Literals(["freeze", "gloop", "bomb"])
@@ -75,6 +76,7 @@ export type AnswerResult = typeof AnswerResult.Type
 
 const LobbyStage = Schema.TaggedStruct("Lobby", {
   countdownDeadline: Schema.optional(Schema.Number), // server time; set while the start countdown runs
+  set: Schema.optional(Schema.Struct({ id: Schema.String, title: Schema.String })), // the set the VIP picked
 })
 
 export const CategoryInfo = Schema.Struct({ id: Schema.String, name: Schema.String })

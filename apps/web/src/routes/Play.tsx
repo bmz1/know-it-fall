@@ -12,6 +12,7 @@ import { PlayReveal } from "@/play/PlayReveal"
 import { PlayRoundEnd } from "@/play/PlayRoundEnd"
 import { PlayRun } from "@/play/PlayRun"
 import { PlayTargeting, PowerUpCard } from "@/play/PlayTargeting"
+import { SetPicker } from "@/play/SetPicker"
 import { useRoom, type PlayerView } from "@/room"
 import { MAX_AVATAR_BYTES, MAX_NAME_LENGTH, MIN_PLAYERS, type ClientMsg } from "@kif/protocol"
 import { Loader2 } from "lucide-react"
@@ -53,7 +54,7 @@ const PlayScreen = ({ code }: { code: string }) => {
       ) : view.stage._tag === "Results" ? (
         <PlayResults stage={view.stage} view={view} />
       ) : view.me ? (
-        <Lobby view={view} send={send} />
+        <Lobby code={code} token={me.token} view={view} send={send} />
       ) : (
         <JoinForm code={code} token={me.token} send={send} />
       )}
@@ -122,9 +123,20 @@ const JoinForm = ({ code, token, send }: { code: string; token: string; send: (m
   )
 }
 
-const Lobby = ({ view, send }: { view: PlayerView; send: (msg: ClientMsg) => void }) => {
+const Lobby = ({
+  code,
+  token,
+  view,
+  send,
+}: {
+  code: string
+  token: string
+  view: PlayerView
+  send: (msg: ClientMsg) => void
+}) => {
   const me = view.me!
   const connected = view.players.filter((p) => p.connected).length
+  const picked = view.stage._tag === "Lobby" ? view.stage.set?.id : undefined
 
   return (
     <div className="flex flex-col gap-6">
@@ -142,17 +154,22 @@ const Lobby = ({ view, send }: { view: PlayerView; send: (msg: ClientMsg) => voi
           <CardHeader>
             <CardTitle>You're the VIP</CardTitle>
             <CardDescription>
-              {connected < MIN_PLAYERS
-                ? `You can start once ${MIN_PLAYERS} players are in.`
-                : "Start now without waiting for everyone to be ready."}
+              {!picked
+                ? "Pick the question set first."
+                : connected < MIN_PLAYERS
+                  ? `You can start once ${MIN_PLAYERS} players are in.`
+                  : "Start now without waiting for everyone to be ready."}
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-col gap-4">
+            <SetPicker code={code} token={token} picked={picked} send={send} />
             <Button
               variant="outline"
               className="w-full"
               disabled={
-                connected < MIN_PLAYERS || (view.stage._tag === "Lobby" && view.stage.countdownDeadline !== undefined)
+                !picked ||
+                connected < MIN_PLAYERS ||
+                (view.stage._tag === "Lobby" && view.stage.countdownDeadline !== undefined)
               }
               onClick={() => send({ _tag: "ForceStart" })}
             >

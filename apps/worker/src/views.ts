@@ -140,15 +140,18 @@ const targeting = (state: RoomState) => {
   }
 }
 
+const lobby = (state: RoomState, countdownDeadline: number | null) => ({
+  _tag: "Lobby" as const,
+  ...(countdownDeadline !== null ? { countdownDeadline } : {}),
+  ...(state.pickedSet ? { set: { id: state.pickedSet.id, title: state.pickedSet.title } } : {}),
+})
+
 const hostStage = (state: RoomState): HostStage => {
   const { phase, game } = state
   const question = publicQuestion(state)
   switch (phase._tag) {
     case "Lobby":
-      return {
-        _tag: "Lobby",
-        ...(phase.countdownDeadline !== null ? { countdownDeadline: phase.countdownDeadline } : {}),
-      }
+      return lobby(state, phase.countdownDeadline)
     case "Vote":
       return ballot(state)!
     case "RoundEnd":
@@ -206,10 +209,7 @@ const playerStage = (state: RoomState, id: PlayerId): PlayerStage => {
   const answer = game?.answers[id]?.value
   switch (phase._tag) {
     case "Lobby":
-      return {
-        _tag: "Lobby",
-        ...(phase.countdownDeadline !== null ? { countdownDeadline: phase.countdownDeadline } : {}),
-      }
+      return lobby(state, phase.countdownDeadline)
     case "Vote": {
       const b = ballot(state)
       if (b) return { ...b, canVeto: !!game && !game.vetoUsed.includes(id) }

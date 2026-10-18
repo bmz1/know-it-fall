@@ -74,7 +74,7 @@ export interface RaceState {
  * Bump whenever RoomState's shape changes: a room saved by an older deploy is
  * then treated as expired instead of crashing the new code.
  */
-export const STATE_VERSION = 5
+export const STATE_VERSION = 6
 
 export interface RoomState {
   version: number
@@ -85,6 +85,10 @@ export interface RoomState {
   players: Player[]
   /** Reconnect token → player id, for every phone that said Hello, joined or not. */
   seats: Record<string, PlayerId>
+  /** The signed-in author who opened the room on the TV; the VIP picks from their sets. */
+  hostUserId: string | null
+  /** The set the VIP picked, held until the game starts and copies it into `game`. */
+  pickedSet: GameSet | null
   /** Null until the game starts. */
   game: GameState | null
 }
@@ -94,9 +98,11 @@ export class Rejection extends Data.TaggedError("Rejection")<{ reason: string }>
 
 export const reject = (reason: string) => Effect.fail(new Rejection({ reason }))
 
-export const newRoom = (code: string, now: number): RoomState => ({
+export const newRoom = (code: string, now: number, hostUserId: string | null = null): RoomState => ({
   version: STATE_VERSION,
   code,
+  hostUserId,
+  pickedSet: null,
   createdAt: now,
   phase: { _tag: "Lobby", countdownDeadline: null, forced: false },
   players: [],

@@ -1,4 +1,13 @@
-import { avatarKey, MAX_NAME_LENGTH, MAX_PLAYERS, MIN_PLAYERS, START_COUNTDOWN_MS, type PlayerId } from "@kif/protocol"
+import {
+  avatarKey,
+  isPlayable,
+  MAX_NAME_LENGTH,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  START_COUNTDOWN_MS,
+  type GameSet,
+  type PlayerId,
+} from "@kif/protocol"
 import { Effect } from "effect"
 import { connectedPlayers, reject, type Player, type Rejection, type RoomState } from "./state.js"
 
@@ -15,7 +24,8 @@ export const vipId = (state: RoomState): PlayerId | undefined => state.players.f
 const syncCountdown = (state: RoomState, now: number): RoomState => {
   if (state.phase._tag !== "Lobby") return state
   const connected = connectedPlayers(state)
-  const enough = connected.length >= MIN_PLAYERS
+  // No countdown until the VIP has picked a set.
+  const enough = connected.length >= MIN_PLAYERS && state.pickedSet !== null
   const allReady = enough && connected.every((p) => p.ready)
   const { countdownDeadline, forced } = state.phase
   if (countdownDeadline === null && allReady) {
@@ -83,12 +93,21 @@ export const setReady = (
 export const forceStart = (state: RoomState, id: PlayerId, now: number): Effect.Effect<RoomState, Rejection> => {
   if (state.phase._tag !== "Lobby") return reject("The game has already started")
   if (vipId(state) !== id) return reject("Only the VIP can force-start")
+  if (!state.pickedSet) return reject("Pick a question set first")
   if (connectedPlayers(state).length < MIN_PLAYERS) return reject(`Need at least ${MIN_PLAYERS} players`)
   if (state.phase.countdownDeadline !== null) return Effect.succeed(state)
   return Effect.succeed({
     ...state,
     phase: { _tag: "Lobby", countdownDeadline: now + START_COUNTDOWN_MS, forced: true },
   })
+}
+
+/** The VIP picks the question set; it must be playable. */
+export const pickSet = (state: RoomState, id: PlayerId, set: GameSet, now: number): Effect.Effect<RoomState, Rejection> => {
+  if (state.phase._tag !== "Lobby") return reject("The game has already started")
+  if (vipId(state) !== id) return reject("Only the VIP can pick the set")
+  if (!isPlayable(set)) return reject("That set isn't playable yet. Fix it in the editor first")
+  return Effect.succeed(syncCountdown({ ...state, pickedSet: set }, now))
 }
 
 /** Players keep their slot when they drop; the game just treats them as absent. */

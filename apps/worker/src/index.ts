@@ -1,7 +1,11 @@
-import { MAX_AVATAR_BYTES, randomRoomCode, RoomCode } from "@kif/protocol"
+import { MAX_AVATAR_BYTES, randomRoomCode, RoomCode, type GameSet } from "@kif/protocol"
 import { Schema } from "effect"
 import { Hono } from "hono"
+import { createMiddleware } from "hono/factory"
+import { createAuth, userIdOf } from "./auth.js"
 import type { Env } from "./env.js"
+import { SAMPLE_SET } from "./sample-set.js"
+import { createSet, decodeSet, deleteSet, listSets, loadSet, saveSet } from "./sets.js"
 
 export { Room } from "./room.js"
 
@@ -14,18 +18,66 @@ const IMAGE_SIGNATURES = [
 const sniffImage = (body: Uint8Array) =>
   IMAGE_SIGNATURES.find(({ bytes }) => bytes.every((b, i) => body[i] === b))?.type
 
-const app = new Hono<{ Bindings: Env; Variables: { code: string } }>().basePath("/api")
+type AppEnv = { Bindings: Env; Variables: { code: string; userId: string } }
+const app = new Hono<AppEnv>().basePath("/api")
 
 app.get("/health", (c) => c.json({ ok: true }))
 
-// Pick a free code: a DO that already has an active room means try another.
-app.post("/rooms", async (c) => {
+// Better Auth: sign up, sign in, sessions.
+app.on(["GET", "POST"], "/auth/*", (c) => createAuth(c.env, c.req.raw).handler(c.req.raw))
+
+/** Routes for set authors (and hosts): a session is required. */
+const signedIn = createMiddleware<AppEnv>(async (c, next) => {
+  const userId = await userIdOf(c.env, c.req.raw)
+  if (!userId) return c.json({ error: "sign in first" }, 401)
+  c.set("userId", userId)
+  await next()
+})
+
+// The TV opens a room as its signed-in host. Pick a free code: a DO that
+// already has an active room means try another.
+app.post("/rooms", signedIn, async (c) => {
   for (let attempt = 0; attempt < 10; attempt++) {
     const code = randomRoomCode()
-    if (await c.env.ROOM.getByName(code).claim(code)) return c.json({ code }, 201)
+    if (await c.env.ROOM.getByName(code).claim(code, c.get("userId"))) return c.json({ code }, 201)
   }
   return c.json({ error: "no free room code" }, 503)
 })
+
+app.use("/sets", signedIn)
+app.use("/sets/*", signedIn)
+
+app.get("/sets", async (c) => c.json(await listSets(c.env.DB, c.get("userId"))))
+
+app.post("/sets", async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { title?: unknown }
+  const title = typeof body.title === "string" && body.title.trim() ? body.title.trim().slice(0, 80) : "Untitled set"
+  return c.json({ id: await createSet(c.env.DB, c.get("userId"), title) }, 201)
+})
+
+app.get("/sets/:id", async (c) => {
+  const set = await loadSet(c.env.DB, c.get("userId"), c.req.param("id"))
+  return set ? c.json(set) : c.json({ error: "set not found" }, 404)
+})
+
+// Saves the whole set; answers with what still keeps it from being playable.
+app.put("/sets/:id", async (c) => {
+  let set: GameSet
+  try {
+    set = decodeSet(await c.req.json())
+  } catch {
+    return c.json({ error: "that isn't a valid set" }, 400)
+  }
+  if (set.id !== c.req.param("id")) return c.json({ error: "set id mismatch" }, 400)
+  const problems = await saveSet(c.env.DB, c.get("userId"), set)
+  return problems ? c.json({ problems }) : c.json({ error: "set not found" }, 404)
+})
+
+app.delete("/sets/:id", async (c) =>
+  (await deleteSet(c.env.DB, c.get("userId"), c.req.param("id")))
+    ? c.body(null, 204)
+    : c.json({ error: "set not found" }, 404),
+)
 
 app.use("/rooms/:code/*", async (c, next) => {
   const code = c.req.param("code").toUpperCase()
@@ -44,6 +96,16 @@ app.get("/rooms/:code", async (c) => {
 app.get("/rooms/:code/ws", async (c) => {
   if (c.req.header("Upgrade") !== "websocket") return c.text("expected websocket", 426)
   return c.env.ROOM.getByName(c.get("code")).fetch(c.req.raw)
+})
+
+// The VIP's set picker: the host's sets plus the built-in sample, by the VIP's reconnect token.
+app.get("/rooms/:code/sets", async (c) => {
+  const token = c.req.header("Authorization")?.replace(/^Bearer /, "")
+  const hostUserId = token ? await c.env.ROOM.getByName(c.get("code")).vipHostFor(token) : null
+  if (!hostUserId) return c.json({ error: "only the VIP can pick a set" }, 403)
+  const sample = { id: SAMPLE_SET.id, title: SAMPLE_SET.title, playable: true, sample: true }
+  const own = (await listSets(c.env.DB, hostUserId)).map((s) => ({ id: s.id, title: s.title, playable: s.playable }))
+  return c.json([...own, sample])
 })
 
 // The phone uploads its drawn avatar before joining; its reconnect token says which player it is.

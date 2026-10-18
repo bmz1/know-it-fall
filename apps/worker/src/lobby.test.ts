@@ -2,7 +2,7 @@ import { avatarKey, START_COUNTDOWN_MS, type PlayerId } from "@kif/protocol"
 import { Effect, Exit } from "effect"
 import { describe, expect, it } from "vitest"
 import { nextDeadline, startGame } from "./game.js"
-import { countdownDue, forceStart, join, seat, setConnected, setReady, vipId } from "./lobby.js"
+import { countdownDue, forceStart, join, pickSet, seat, setConnected, setReady, vipId } from "./lobby.js"
 import { SAMPLE_SET } from "./sample-set.js"
 import { newRoom, type RoomState } from "./state.js"
 
@@ -16,7 +16,7 @@ const withPlayers = (n: number, now = 0): RoomState => {
     s = run(seat(s, undefined, { id: id(i), token: `t${i}` })).state
     s = run(join(s, id(i), `Player ${i}`, avatarKey("ABCD", id(i)), now))
   }
-  return s
+  return n > 0 ? run(pickSet(s, id(1), SAMPLE_SET, now)) : s
 }
 
 const deadline = (s: RoomState) => (s.phase._tag === "Lobby" ? s.phase.countdownDeadline : "not lobby")
@@ -106,6 +106,24 @@ describe("countdown", () => {
     const s = run(setReady(run(setReady(withPlayers(2), id(1), true, 0)), id(2), true, 0))
     expect(countdownDue(s, START_COUNTDOWN_MS - 1)).toBe(false)
     expect(countdownDue(s, START_COUNTDOWN_MS)).toBe(true)
+  })
+})
+
+describe("set picking", () => {
+  it("is VIP-only, needs a playable set, and gates the countdown", () => {
+    let s = newRoom("ABCD", 0)
+    for (let i = 1; i <= 2; i++) {
+      s = run(seat(s, undefined, { id: id(i), token: `t${i}` })).state
+      s = run(join(s, id(i), `P${i}`, avatarKey("ABCD", id(i)), 0))
+      s = run(setReady(s, id(i), true, 0))
+    }
+    expect(deadline(s)).toBeNull()
+    expect(rejected(forceStart(s, id(1), 0))).toBe(true)
+    expect(rejected(pickSet(s, id(2), SAMPLE_SET, 0))).toBe(true)
+    expect(rejected(pickSet(s, id(1), { ...SAMPLE_SET, race: [] }, 0))).toBe(true)
+    s = run(pickSet(s, id(1), SAMPLE_SET, 10))
+    expect(s.pickedSet?.id).toBe("sample")
+    expect(deadline(s)).toBe(10 + START_COUNTDOWN_MS)
   })
 })
 

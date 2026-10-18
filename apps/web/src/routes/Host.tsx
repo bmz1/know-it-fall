@@ -26,7 +26,7 @@ const HostScreen = ({ code }: { code: string }) => {
         <Loader2 className="mx-auto mt-48 size-16 animate-spin text-muted-foreground" aria-label="Connecting" />
       ) : stage._tag === "Lobby" ? (
         <>
-          <HostLobby code={code} players={players} />
+          <HostLobby code={code} players={players} setTitle={stage.set?.title} />
           <Countdown deadline={stage.countdownDeadline} offset={offset} />
         </>
       ) : stage._tag === "Vote" ? (
