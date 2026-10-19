@@ -604,4 +604,17 @@ describe("views", () => {
     expect(playerView(s, id(1)).stage).toMatchObject({ _tag: "Vote", canVeto: false })
     expect(playerView(s, id(2)).stage).toMatchObject({ _tag: "Vote", canVeto: true })
   })
+  it("shows a question's image on the TV and phones once answering opens, not while targeting", () => {
+    const image = "sets/t/00000000-0000-4000-8000-000000000000"
+    const withImages: GameSet = {
+      ...SET,
+      categories: SET.categories.map((c) => ({ ...c, questions: c.questions.map((q) => ({ ...q, image })) })),
+    }
+    let s = startGame(lobby(2), withImages, 1000, zero)
+    while (s.phase._tag !== "Targeting") s = advance(s)
+    expect(JSON.stringify([hostView(s), playerView(s, id(1))])).not.toContain(image)
+    s = advance(s)
+    expect(hostView(s).stage).toMatchObject({ _tag: "Answering", question: { image } })
+    expect(playerView(s, id(1)).stage).toMatchObject({ _tag: "Answering", question: { image } })
+  })
 })

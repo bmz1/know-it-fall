@@ -117,11 +117,7 @@ export const createSet = async (db: D1Database, ownerId: string, title: string):
  * outside its own set. Returns null if the set isn't the owner's.
  */
 export const saveSet = async (db: D1Database, ownerId: string, set: GameSet): Promise<SetProblem[] | null> => {
-  const owned = await db
-    .prepare("SELECT id FROM question_set WHERE id = ? AND owner_id = ?")
-    .bind(set.id, ownerId)
-    .first()
-  if (!owned) return null
+  if (!(await ownsSet(db, ownerId, set.id))) return null
   const statements: D1PreparedStatement[] = [
     db.prepare("UPDATE question_set SET title = ?, updated_at = ? WHERE id = ?").bind(set.title, Date.now(), set.id),
     db.prepare("DELETE FROM question WHERE set_id = ?").bind(set.id),
@@ -161,6 +157,9 @@ export const saveSet = async (db: D1Database, ownerId: string, set: GameSet): Pr
   await db.batch(statements)
   return setProblems(set)
 }
+
+export const ownsSet = async (db: D1Database, ownerId: string, setId: string): Promise<boolean> =>
+  (await db.prepare("SELECT id FROM question_set WHERE id = ? AND owner_id = ?").bind(setId, ownerId).first()) !== null
 
 export const deleteSet = async (db: D1Database, ownerId: string, setId: string): Promise<boolean> => {
   const result = await db.prepare("DELETE FROM question_set WHERE id = ? AND owner_id = ?").bind(setId, ownerId).run()

@@ -22,5 +22,9 @@
       "migrations_dir": "migrations"
     }
   ],
-  "r2_buckets": [{ "binding": "AVATARS", "bucket_name": "know-it-fall-avatars" }]
+  // Avatars expire after a day; question images live as long as their set.
+  "r2_buckets": [
+    { "binding": "AVATARS", "bucket_name": "know-it-fall-avatars" },
+    { "binding": "IMAGES", "bucket_name": "know-it-fall-images" }
+  ]
 }

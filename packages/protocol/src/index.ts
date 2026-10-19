@@ -52,6 +52,7 @@ export const PublicQuestion = Schema.Struct({
   id: Schema.String,
   kind: Schema.Literals(["mc", "tf", "number"]),
   prompt: Schema.String,
+  image: Schema.optional(Schema.String), // R2 key, served at /api/images/<key>
   options: Schema.Array(Schema.String), // empty for closest number
   // Closest number only: the phone's input is clamped to this range.
   range: Schema.optional(Schema.Struct({ min: Schema.Number, max: Schema.Number, unit: Schema.optional(Schema.String) })),

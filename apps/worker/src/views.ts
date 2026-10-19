@@ -48,6 +48,7 @@ const publicQuestion = (state: RoomState): PublicQuestion | undefined => {
     id: q.id,
     kind: q.kind,
     prompt: q.prompt,
+    ...(q.image ? { image: q.image } : {}),
     options: [...optionsOf(q)],
     ...(q.kind === "number" ? { range: { min: q.min, max: q.max, ...(q.unit ? { unit: q.unit } : {}) } } : {}),
     category: game.category.name,

@@ -1,3 +1,4 @@
+import { QuestionImage } from "@/components/QuestionImage"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -10,13 +11,17 @@ import {
   ChevronDown,
   CircleAlert,
   Hash,
+  ImagePlus,
   ListChecks,
+  Loader2,
   Plus,
   ToggleLeft,
   Trash2,
   X,
 } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
+import { toast } from "sonner"
+import { uploadImage } from "./image"
 import { NumberField } from "./NumberField"
 
 export const KIND_META = {
@@ -26,6 +31,7 @@ export const KIND_META = {
 } as const
 
 export const QuestionCard = ({
+  setId,
   question: q,
   index,
   problems,
@@ -34,6 +40,7 @@ export const QuestionCard = ({
   onMove,
   startOpen,
 }: {
+  setId: string
   question: Question
   index: number
   problems: string[]
@@ -58,6 +65,7 @@ export const QuestionCard = ({
         <span className={cn("min-w-0 flex-1 truncate", !q.prompt && "text-muted-foreground italic")}>
           {q.prompt || "New question"}
         </span>
+        {q.image && <QuestionImage image={q.image} className="size-8 shrink-0 rounded-md object-cover" />}
         {problems.length > 0 && <CircleAlert className="size-4 shrink-0 text-destructive" />}
         <ChevronDown className={cn("size-4 shrink-0 transition", open && "rotate-180")} />
       </button>
@@ -74,6 +82,8 @@ export const QuestionCard = ({
               onChange={(e) => onChange({ ...q, prompt: e.target.value })}
             />
           </div>
+
+          <ImageField setId={setId} question={q} onChange={onChange} />
 
           {q.kind === "mc" && (
             <fieldset className="flex flex-col gap-2">
@@ -198,6 +208,66 @@ export const QuestionCard = ({
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/** Optional picture for the question: "Which city is this?" */
+const ImageField = ({
+  setId,
+  question: q,
+  onChange,
+}: {
+  setId: string
+  question: Question
+  onChange: (q: Question) => void
+}) => {
+  const input = useRef<HTMLInputElement>(null)
+  const [uploading, setUploading] = useState(false)
+  // Edits made while the upload runs must survive it, so apply the key to the latest question.
+  const latest = useRef({ q, onChange })
+  latest.current = { q, onChange }
+
+  const pick = async (file: File | undefined) => {
+    if (!file) return
+    setUploading(true)
+    try {
+      const image = await uploadImage(setId, file)
+      latest.current.onChange({ ...latest.current.q, image })
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setUploading(false)
+      if (input.current) input.current.value = ""
+    }
+  }
+
+  const remove = () => {
+    const { image: _image, ...rest } = q
+    onChange(rest)
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        hidden
+        aria-label="Question image"
+        onChange={(e) => pick(e.target.files?.[0])}
+      />
+      {q.image && <QuestionImage image={q.image} className="max-h-56 w-full" />}
+      <div className="flex gap-2">
+        <Button type="button" size="sm" variant="secondary" disabled={uploading} onClick={() => input.current?.click()}>
+          {uploading ? <Loader2 className="animate-spin" /> : <ImagePlus />} {q.image ? "Replace image" : "Add image"}
+        </Button>
+        {q.image && (
+          <Button type="button" size="sm" variant="ghost" disabled={uploading} onClick={remove}>
+            <X /> Remove image
+          </Button>
+        )}
+      </div>
     </div>
   )
 }
