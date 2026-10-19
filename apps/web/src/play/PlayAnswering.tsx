@@ -1,4 +1,5 @@
 import { optionStyle } from "@/components/options"
+import { QuestionImage } from "@/components/QuestionImage"
 import { TimerBar } from "@/components/TimerBar"
 import { cn } from "@/lib/utils"
 import type { ClientMsg, Hit, PlayerStage, PlayerSummary } from "@kif/protocol"
@@ -53,6 +54,7 @@ const AnsweringScreen = ({
         {question.category} · {question.index + 1}/{question.count}
       </p>
       <p className="text-lg font-semibold text-balance">{question.prompt}</p>
+      {question.image && <QuestionImage image={question.image} className="max-h-[30svh] w-full" />}
       {hit?.effect === "bomb" && !answer && (
         <p className="font-semibold text-orange-300">{from} bombed you! Tap the bombs to defuse them.</p>
       )}

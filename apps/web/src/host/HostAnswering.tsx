@@ -21,7 +21,7 @@ export const HostAnswering = ({
   offset: number
 }) => (
   <main className="flex min-h-svh flex-col gap-10 p-12">
-    <QuestionHeader question={stage.question} />
+    <QuestionHeader question={stage.question} large />
     <TimerBar key={stage.question.id} deadline={stage.deadline} offset={offset} />
     {stage.question.range ? (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 rounded-3xl bg-card text-center">

@@ -211,6 +211,7 @@ export const SetEditor = ({ id }: { id: string }) => {
               {c.questions.map((q, j) => (
                 <QuestionCard
                   key={q.id}
+                  setId={id}
                   question={q}
                   index={j}
                   startOpen={fresh.has(q.id)}
@@ -253,6 +254,7 @@ export const SetEditor = ({ id }: { id: string }) => {
           {set.race.map((q, j) => (
             <QuestionCard
               key={q.id}
+              setId={id}
               question={q}
               index={j}
               startOpen={fresh.has(q.id)}

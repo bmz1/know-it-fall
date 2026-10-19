@@ -1,16 +1,25 @@
-import { MAX_AVATAR_BYTES, randomRoomCode, RoomCode, type GameSet } from "@kif/protocol"
+import {
+  isSetImageKey,
+  MAX_AVATAR_BYTES,
+  MAX_QUESTION_IMAGE_BYTES,
+  questionImageKey,
+  randomRoomCode,
+  RoomCode,
+  type GameSet,
+} from "@kif/protocol"
 import { Schema } from "effect"
 import { Hono } from "hono"
 import { createMiddleware } from "hono/factory"
 import { createAuth, userIdOf } from "./auth.js"
 import type { Env } from "./env.js"
 import { SAMPLE_SET } from "./sample-set.js"
-import { createSet, decodeSet, deleteSet, listSets, loadSet, saveSet } from "./sets.js"
+import { deleteImages, pruneImages } from "./images.js"
+import { createSet, decodeSet, deleteSet, listSets, loadSet, ownsSet, saveSet } from "./sets.js"
 
 export { Room } from "./room.js"
 
 const isRoomCode = Schema.is(RoomCode)
-// Drawings upload as PNG, selfies as JPEG; the bytes must say so, not just the header.
+// Drawings and question images upload as PNG or JPEG, selfies as JPEG; the bytes must say so, not just the header.
 const IMAGE_SIGNATURES = [
   { type: "image/png", bytes: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] },
   { type: "image/jpeg", bytes: [0xff, 0xd8, 0xff] },
@@ -69,15 +78,49 @@ app.put("/sets/:id", async (c) => {
     return c.json({ error: "that isn't a valid set" }, 400)
   }
   if (set.id !== c.req.param("id")) return c.json({ error: "set id mismatch" }, 400)
+  const images = [...set.categories.flatMap((cat) => cat.questions), ...set.race].flatMap((q) => q.image ?? [])
+  if (!images.every((key) => isSetImageKey(set.id, key))) return c.json({ error: "unknown image" }, 400)
   const problems = await saveSet(c.env.DB, c.get("userId"), set)
-  return problems ? c.json({ problems }) : c.json({ error: "set not found" }, 404)
+  if (!problems) return c.json({ error: "set not found" }, 404)
+  c.executionCtx.waitUntil(pruneImages(c.env.IMAGES, set))
+  return c.json({ problems })
 })
 
-app.delete("/sets/:id", async (c) =>
-  (await deleteSet(c.env.DB, c.get("userId"), c.req.param("id")))
-    ? c.body(null, 204)
-    : c.json({ error: "set not found" }, 404),
-)
+app.delete("/sets/:id", async (c) => {
+  if (!(await deleteSet(c.env.DB, c.get("userId"), c.req.param("id")))) return c.json({ error: "set not found" }, 404)
+  c.executionCtx.waitUntil(deleteImages(c.env.IMAGES, c.req.param("id")))
+  return c.body(null, 204)
+})
+
+// The editor uploads a question image (already shrunk) and puts the returned key on the question.
+app.post("/sets/:id/images", async (c) => {
+  const setId = c.req.param("id")
+  if (Number(c.req.header("Content-Length") ?? 0) > MAX_QUESTION_IMAGE_BYTES)
+    return c.json({ error: "image too large" }, 413)
+  if (!(await ownsSet(c.env.DB, c.get("userId"), setId))) return c.json({ error: "set not found" }, 404)
+
+  const body = new Uint8Array(await c.req.arrayBuffer())
+  if (body.byteLength > MAX_QUESTION_IMAGE_BYTES) return c.json({ error: "image too large" }, 413)
+  const contentType = sniffImage(body)
+  if (!contentType) return c.json({ error: "image must be a PNG or JPEG" }, 415)
+
+  const key = questionImageKey(setId, crypto.randomUUID())
+  await c.env.IMAGES.put(key, body, { httpMetadata: { contentType } })
+  return c.json({ image: key }, 201)
+})
+
+// Question images are public: anonymous phones show them, and keys are unguessable and never change.
+app.get("/images/sets/:setId/:imageId{[0-9a-f-]{36}}", async (c) => {
+  const object = await c.env.IMAGES.get(questionImageKey(c.req.param("setId"), c.req.param("imageId")))
+  if (!object) return c.notFound()
+  return new Response(object.body, {
+    headers: {
+      "Content-Type": object.httpMetadata?.contentType ?? "image/jpeg",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      ETag: object.httpEtag,
+    },
+  })
+})
 
 app.use("/rooms/:code/*", async (c, next) => {
   const code = c.req.param("code").toUpperCase()

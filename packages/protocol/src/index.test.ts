@@ -1,6 +1,14 @@
 import { Effect, Exit } from "effect"
 import { describe, expect, it } from "vitest"
-import { decodeClientMsg, encodeServerMsg, decodeServerMsg, randomRoomCode, ROOM_CODE_ALPHABET } from "./index.js"
+import {
+  decodeClientMsg,
+  decodeServerMsg,
+  encodeServerMsg,
+  isSetImageKey,
+  questionImageKey,
+  randomRoomCode,
+  ROOM_CODE_ALPHABET,
+} from "./index.js"
 
 describe("protocol", () => {
   it("decodes a client Ping from JSON", async () => {
@@ -26,5 +34,16 @@ describe("protocol", () => {
       expect(code).toHaveLength(4)
       for (const c of code) expect(ROOM_CODE_ALPHABET).toContain(c)
     }
+  })
+})
+
+describe("question images", () => {
+  const uuid = "00000000-0000-4000-8000-000000000000"
+
+  it("accepts only keys under the set's own prefix", () => {
+    expect(isSetImageKey("s1", questionImageKey("s1", uuid))).toBe(true)
+    expect(isSetImageKey("s1", questionImageKey("s2", uuid))).toBe(false)
+    expect(isSetImageKey("s1", questionImageKey("s1", "../x"))).toBe(false)
+    expect(isSetImageKey("s1", `rooms/ABCD/${uuid}`)).toBe(false)
   })
 })

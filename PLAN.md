@@ -14,7 +14,7 @@ Live at <https://know-it-fall.bmz.workers.dev>. Milestones 1–7 are built; the 
 | Hosting | The host signs in on the TV; the VIP picks one of the host's sets |
 | Start | Everyone taps ready → 3s countdown; first joiner is VIP and can force-start |
 | Avatars | Drawn on a canvas, or a selfie the player can doodle on |
-| Question types | Multiple choice, true/false, closest number |
+| Question types | Multiple choice, true/false, closest number; any of them can carry an image ("Which city is this?") |
 | Accounts | Only set authors register (email + password); players join anonymously |
 | Public sets | No; sets are private to their author in v1. A built-in sample set is always available |
 | Players | 2–10, same room, no remote play |
@@ -117,6 +117,7 @@ The Worker is a thin router; once a WebSocket is upgraded and forwarded, the roo
 - **Effect inside the DO:** the DO can be evicted between messages, so no long-lived fibers or in-memory refs. Each message or alarm runs as one short Effect program: load state → decide → save state → broadcast views → set the next alarm. The rules themselves are plain functions of `(state, now, random)` in `lobby.ts` and `game.ts`, with views in `views.ts`.
 - **State versioning:** the DO's stored state carries a `version`. A room saved by an older deploy reads as expired instead of crashing new code.
 - **Avatars:** the phone uploads a 256px canvas image through the Worker to R2 (PNG for drawings, JPEG for selfies, max 100 KB, checked by file signature), authorized by its reconnect token and only before joining; the DO only stores the key.
+- **Question images:** the editor shrinks a picked image to 1600px and re-encodes it as JPEG (max 1 MB, checked by file signature), then uploads it through the Worker to a second R2 bucket under `sets/<setId>/<uuid>`; the question stores the key. Images are public (players are anonymous; keys are unguessable) and cached as immutable. They show on the TV and phones from answering on, never during targeting. Saving a set prunes its images no question uses (after a day's grace, since uploads land before the save); deleting a set deletes them all.
 - **Auth:** Better Auth on D1 (its built-in D1 dialect), built per request with the request's origin as base URL and only trusted origin. The Worker reads the session for author routes and room creation.
 
 ### Routes
@@ -130,6 +131,8 @@ The Worker is a thin router; once a WebSocket is upgraded and forwarded, the roo
 | `PUT /api/rooms/:code/avatar` | Avatar upload (phone's token) |
 | `GET /api/rooms/:code/sets` | The VIP's set picker: the host's sets plus the sample (VIP's token) |
 | `GET /api/avatars/rooms/:code/:playerId` | Avatar image from R2 |
+| `POST /api/sets/:id/images` | Upload a question image for one of your sets |
+| `GET /api/images/sets/:setId/:imageId` | Question image from R2 |
 | `GET, POST /api/sets` | List or create your sets (signed in) |
 | `GET, PUT, DELETE /api/sets/:id` | Load, save (whole set) or delete one of your sets |
 
@@ -262,7 +265,7 @@ CREATE TABLE question (
 CREATE INDEX question_by_set ON question(set_id, pool);
 ```
 
-**Payload per kind:** `mc` = `{ options: string[2..4], correct: number }`, `tf` = `{ correct: boolean }`, `number` = `{ answer: number, min: number, max: number, unit?: string }`. The phone's number input is clamped to `min`–`max`.
+**Payload per kind:** `mc` = `{ options: string[2..4], correct: number }`, `tf` = `{ correct: boolean }`, `number` = `{ answer: number, min: number, max: number, unit?: string }`. Every kind may add `image?: string`, an R2 key that must belong to the set. The phone's number input is clamped to `min`–`max`.
 
 **Saving** replaces the whole set in one D1 batch, scoped to its owner. Category and question rows get fresh ids on every save, so a client can't reach rows outside its own set. Drafts can be saved while not yet playable; the editor and the save response list what's missing.
 
@@ -279,7 +282,7 @@ CREATE INDEX question_by_set ON question(set_id, pool);
 | Every question has a prompt; the set has a title; categories have distinct names | Error | Nothing blank on the TV |
 | At most 20 categories, 40 questions per category, 30 race questions; prompts ≤ 300 and options ≤ 100 characters | Error | Keeps a set well inside a DO storage value |
 
-Avatars are not in D1. They live in R2 under `rooms/<code>/<playerId>` (PNG or JPEG, content type stored on the object), with a lifecycle rule deleting them after 1 day.
+Avatars are not in D1. They live in R2 under `rooms/<code>/<playerId>` (PNG or JPEG, content type stored on the object), with a lifecycle rule deleting them after 1 day. Question images live in their own bucket, `know-it-fall-images`, with no lifecycle rule.
 
 ## Build order
 
