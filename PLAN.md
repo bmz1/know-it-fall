@@ -284,6 +284,16 @@ CREATE INDEX question_by_set ON question(set_id, pool);
 | Every question has a prompt; the set has a title; categories have distinct names | Error | Nothing blank on the TV |
 | At most 20 categories, 40 questions per category, 30 race questions; prompts ≤ 300 and options ≤ 100 characters | Error | Keeps a set well inside a DO storage value |
 
+**Set documents** (`packages/protocol/src/document.ts`) are how sets travel in and out, e.g. written by an AI. Format `kif-set@1`: `{ format, title, categories: [{ name, questions }], race }`, with no ids or images. Every question has `kind`, `prompt` and `answer`: `mc` adds `options` (2–4) and its `answer` is the right option's text, not an index, so a mixed-up answer is caught; `tf` answers `true`/`false`; `number` answers a whole number with `min`, `max` and optional `unit`. Unknown fields are rejected. The JSON Schema is generated from the same Effect Schema, and `setPrompt()` wraps it in instructions for an AI.
+
+| Endpoint | Does |
+| --- | --- |
+| `GET /api/schema/set.json` | The document's JSON Schema; public |
+| `POST /api/sets/import` | Creates a set from a document: `201 { id, playable, problems }`. Malformed → `422 { issues: [{ path, message }] }` with JSON Pointer paths, nothing saved. Well-formed but not playable → saved as a draft, unless `?requirePlayable=true`. `?dryRun=true` checks only. MC options are shuffled unless `?shuffle=false` |
+| `GET /api/sets/:id/document` | Exports a set as a document (images left out) |
+
+The editor's set list has an Import dialog (paste or open a file, copy the AI prompt, check, copy problems back for the AI), and each set exports its current edits as JSON. Set problems carry a JSON Pointer `path` next to `where`. Later: API tokens so scripts and agents can import without a browser session.
+
 Avatars are not in D1. They live in R2 under `rooms/<code>/<playerId>` (PNG or JPEG, content type stored on the object), with a lifecycle rule deleting them after 1 day. Question images live in their own bucket, `know-it-fall-images`, with no lifecycle rule.
 
 ## Build order

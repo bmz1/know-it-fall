@@ -3,6 +3,7 @@ import { useSession } from "@/auth"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { ImportDialog } from "@/edit/ImportDialog"
 import { ChevronRight, Loader2, Plus } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
@@ -53,9 +54,12 @@ export const Editor = () => {
           </a>
           <h1 className="text-3xl font-black">Your question sets</h1>
         </div>
-        <Button onClick={create}>
-          <Plus /> New set
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          <ImportDialog />
+          <Button onClick={create}>
+            <Plus /> New set
+          </Button>
+        </div>
       </header>
       {!sets ? (
         <Loader2 className="mx-auto mt-16 size-8 animate-spin text-muted-foreground" />
