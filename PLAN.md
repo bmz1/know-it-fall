@@ -292,7 +292,7 @@ CREATE INDEX question_by_set ON question(set_id, pool);
 | `POST /api/sets/import` | Creates a set from a document: `201 { id, playable, problems }`. Malformed → `422 { issues: [{ path, message }] }` with JSON Pointer paths, nothing saved. Well-formed but not playable → saved as a draft, unless `?requirePlayable=true`. `?dryRun=true` checks only. MC options are shuffled unless `?shuffle=false` |
 | `GET /api/sets/:id/document` | Exports a set as a document (images left out) |
 
-The editor's set list has an Import dialog (paste JSON, check, import) on the same endpoint, and each set exports its current edits as JSON. Scripts authenticate with Better Auth's bearer plugin: `POST /api/auth/sign-in/email` returns a `token` (also in the `set-auth-token` header), sent as `Authorization: Bearer <token>` until the 30-day session ends. Set problems carry a JSON Pointer `path` next to `where`.
+The editor's set list has an Import dialog (paste JSON, check, import) on the same endpoint, with a Copy AI prompt button (`setPrompt()`: instructions plus the JSON Schema, for an AI outside the app), and each set exports its current edits as JSON. Scripts authenticate with Better Auth's bearer plugin: `POST /api/auth/sign-in/email` returns a `token` (also in the `set-auth-token` header), sent as `Authorization: Bearer <token>` until the 30-day session ends. Set problems carry a JSON Pointer `path` next to `where`.
 
 Avatars are not in D1. They live in R2 under `rooms/<code>/<playerId>` (PNG or JPEG, content type stored on the object), with a lifecycle rule deleting them after 1 day. Question images live in their own bucket, `know-it-fall-images`, with no lifecycle rule.
 
