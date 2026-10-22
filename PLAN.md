@@ -266,7 +266,7 @@ CREATE TABLE question (
 CREATE INDEX question_by_set ON question(set_id, pool);
 ```
 
-**Payload per kind:** `mc` = `{ options: string[2..4], correct: number }`, `tf` = `{ correct: boolean }`, `number` = `{ answer: number, min: number, max: number, unit?: string }`. Every kind may add `image?: string`, an R2 key that must belong to the set. The phone's number input is clamped to `min`–`max`.
+**Payload per kind:** `mc` = `{ options: string[2..4], correct: number }`, `tf` = `{ correct: boolean }`, `number` = `{ answer: number, min: number, max: number, unit?: string }`. Every kind may add `image?: string`, an R2 key that must belong to the set. The phone's number input takes whole numbers only, clamped to `min`–`max`.
 
 **Saving** replaces the whole set in one D1 batch, scoped to its owner. Category and question rows get fresh ids on every save, so a client can't reach rows outside its own set. Drafts can be saved while not yet playable; the editor and the save response list what's missing.
 
@@ -280,6 +280,7 @@ CREATE INDEX question_by_set ON question(set_id, pool);
 | At least 10 race questions, all MC | Error | One per race question, 10-question cap |
 | MC has 2–4 non-empty, distinct options, exactly one correct | Error | Bomb and answer UI assume it |
 | Number questions have `min` < `answer` < `max` | Error | Distance ranking stays sane |
+| Number questions use whole numbers for `answer`, `min` and `max` | Error | Phones only take whole-number guesses |
 | Every question has a prompt; the set has a title; categories have distinct names | Error | Nothing blank on the TV |
 | At most 20 categories, 40 questions per category, 30 race questions; prompts ≤ 300 and options ≤ 100 characters | Error | Keeps a set well inside a DO storage value |
 

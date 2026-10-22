@@ -570,6 +570,7 @@ describe("question loop", () => {
     expect(question(s).kind).toBe("number")
     expect(at(s) - opened(s)).toBe(NUMBER_ANSWER_MS)
     expect(rejected(submitAnswer(s, id(1), question(s).id, guess(101), opened(s) + 1, zero))).toBe(true)
+    expect(rejected(submitAnswer(s, id(1), question(s).id, guess(2.5), opened(s) + 1, zero))).toBe(true)
     expect(rejected(submitAnswer(s, id(1), question(s).id, choice(0), opened(s) + 1, zero))).toBe(true)
     s = answer(answer(s, 1, guess(50)), 2, guess(10))
     expect(s.game?.results.map((r) => r.points)).toEqual([1500, 700])

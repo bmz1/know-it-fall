@@ -423,7 +423,12 @@ const closeIfAllActed = (state: RoomState, now: number, random: Random): RoomSta
 
 const validAnswer = (question: Question, value: AnswerValue): boolean => {
   if (question.kind === "number")
-    return value._tag === "Guess" && value.value >= question.min && value.value <= question.max
+    return (
+      value._tag === "Guess" &&
+      Number.isInteger(value.value) &&
+      value.value >= question.min &&
+      value.value <= question.max
+    )
   return value._tag === "Choice" && value.index >= 0 && value.index < optionsOf(question).length
 }
 

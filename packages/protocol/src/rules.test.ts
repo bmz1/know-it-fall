@@ -42,8 +42,9 @@ describe("setProblems", () => {
       { id: "1", kind: "mc", prompt: " ", options: ["a", "a"], correct: 2 },
       { id: "2", kind: "number", prompt: "N?", answer: 5, min: 5, max: 10 },
       { id: "3", kind: "mc", prompt: "Q?", options: ["a", ""], correct: 0 },
+      { id: "4", kind: "number", prompt: "N?", answer: 2.5, min: 0, max: 10 },
     ]
-    const set = { ...playable, categories: [{ id: "x", name: "X", questions: [...bad, mc("4"), mc("5"), mc("6")] }] }
+    const set = { ...playable, categories: [{ id: "x", name: "X", questions: [...bad, mc("5"), mc("6")] }] }
     expect(messages(set)).toEqual(
       expect.arrayContaining([
         "error: X · question 1: needs a question",
@@ -51,6 +52,7 @@ describe("setProblems", () => {
         "error: X · question 1: needs a correct option",
         "error: X · question 2: needs min < answer < max",
         "error: X · question 3: has an empty option",
+        "error: X · question 4: needs whole numbers",
       ]),
     )
   })

@@ -26,7 +26,7 @@ export const NumberInput = ({
   const [text, setText] = useState(String(picked ?? Math.round((min + max) / 2)))
   const [touched, setTouched] = useState(false)
   const value = Number(text)
-  const valid = text.trim() !== "" && Number.isFinite(value) && value >= min && value <= max
+  const valid = text.trim() !== "" && Number.isInteger(value) && value >= min && value <= max
   const edit = (next: string) => {
     setText(next)
     setTouched(true)
@@ -59,13 +59,13 @@ export const NumberInput = ({
     >
       <Input
         type="number"
-        inputMode="decimal"
+        inputMode="numeric"
         min={min}
         max={max}
-        step="any"
+        step={1}
         value={text}
         onChange={(e) => edit(e.target.value)}
-        onBlur={() => Number.isFinite(value) && text !== "" && setText(String(clamp(value, min, max)))}
+        onBlur={() => Number.isFinite(value) && text !== "" && setText(String(clamp(Math.round(value), Math.ceil(min), Math.floor(max))))}
         aria-label="Your guess"
         className="h-20 text-center text-5xl font-black tabular-nums"
       />
