@@ -1,10 +1,12 @@
 import { betterAuth } from "better-auth"
+import { bearer } from "better-auth/plugins/bearer"
 import type { Env } from "./env.js"
 
 /**
  * Better Auth on D1. Built per request because the D1 binding and secret only
  * exist inside a request; the TV, the editor and the API share one origin, so
- * that origin is both the base URL and the only trusted one.
+ * that origin is both the base URL and the only trusted one. Scripts sign in
+ * with email and password and send the returned token as a Bearer header.
  */
 export const createAuth = (env: Env, request: Request) => {
   const origin = new URL(request.url).origin
@@ -15,6 +17,7 @@ export const createAuth = (env: Env, request: Request) => {
     trustedOrigins: [origin],
     emailAndPassword: { enabled: true, minPasswordLength: 8 },
     session: { expiresIn: 60 * 60 * 24 * 30 },
+    plugins: [bearer()],
   })
 }
 

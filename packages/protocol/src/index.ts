@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 
+export * from "./document.js"
 export * from "./rules.js"
 export * from "./set.js"
 

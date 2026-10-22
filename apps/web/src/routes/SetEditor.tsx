@@ -22,13 +22,14 @@ import {
   MIN_CATEGORY_QUESTIONS,
   MIN_RACE_QUESTIONS,
   setProblems,
+  toDocument,
   type Category,
   type GameSet,
   type McQuestion,
   type Question,
   type QuestionKind,
 } from "@kif/protocol"
-import { ArrowLeft, CircleAlert, CircleCheck, Loader2, Plus, Trash2, TriangleAlert } from "lucide-react"
+import { ArrowLeft, CircleAlert, CircleCheck, Download, Loader2, Plus, Trash2, TriangleAlert } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -37,6 +38,16 @@ const blank = (kind: QuestionKind): Question => {
   if (kind === "mc") return { id, kind, prompt: "", options: ["", ""], correct: 0 }
   if (kind === "tf") return { id, kind, prompt: "", correct: true }
   return { id, kind, prompt: "", answer: 50, min: 0, max: 100 }
+}
+
+/** Saves the set as a set document, unsaved edits included; images stay behind. */
+const exportSet = (set: GameSet) => {
+  const blob = new Blob([JSON.stringify(toDocument(set), null, 2)], { type: "application/json" })
+  const link = document.createElement("a")
+  link.href = URL.createObjectURL(blob)
+  link.download = `${set.title.trim().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "set"}.json`
+  link.click()
+  URL.revokeObjectURL(link.href)
 }
 
 const move = <A,>(items: readonly A[], i: number, delta: -1 | 1): A[] => {
@@ -271,7 +282,12 @@ export const SetEditor = ({ id }: { id: string }) => {
         </CardContent>
       </Card>
 
-      <ConfirmDelete what="this whole set" label="Delete set" onConfirm={remove} />
+      <div className="flex flex-wrap justify-between gap-2">
+        <Button type="button" variant="ghost" onClick={() => exportSet(set)}>
+          <Download /> Export JSON
+        </Button>
+        <ConfirmDelete what="this whole set" label="Delete set" onConfirm={remove} />
+      </div>
 
       <footer className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 backdrop-blur">
         <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-3">

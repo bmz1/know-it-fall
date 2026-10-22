@@ -1,10 +1,16 @@
 import {
+  fromDocument,
+  isPlayable,
   isSetImageKey,
   MAX_AVATAR_BYTES,
   MAX_QUESTION_IMAGE_BYTES,
   questionImageKey,
+  parseSetDocument,
   randomRoomCode,
   RoomCode,
+  setDocumentJsonSchema,
+  setProblems,
+  toDocument,
   type GameSet,
 } from "@kif/protocol"
 import { Schema } from "effect"
@@ -14,7 +20,7 @@ import { createAuth, userIdOf } from "./auth.js"
 import type { Env } from "./env.js"
 import { SAMPLE_SET } from "./sample-set.js"
 import { deleteImages, pruneImages } from "./images.js"
-import { createSet, decodeSet, deleteSet, listSets, loadSet, ownsSet, saveSet } from "./sets.js"
+import { createSet, decodeSet, deleteSet, insertSet, listSets, loadSet, ownsSet, saveSet } from "./sets.js"
 
 export { Room } from "./room.js"
 
@@ -31,6 +37,10 @@ type AppEnv = { Bindings: Env; Variables: { code: string; userId: string } }
 const app = new Hono<AppEnv>().basePath("/api")
 
 app.get("/health", (c) => c.json({ ok: true }))
+
+// The set document format, for whatever generates sets. Public: it holds no data.
+const SET_DOCUMENT_SCHEMA = setDocumentJsonSchema()
+app.get("/schema/set.json", (c) => c.json(SET_DOCUMENT_SCHEMA, 200, { "Cache-Control": "public, max-age=300" }))
 
 // Better Auth: sign up, sign in, sessions.
 app.on(["GET", "POST"], "/auth/*", (c) => createAuth(c.env, c.req.raw).handler(c.req.raw))
@@ -62,6 +72,44 @@ app.post("/sets", async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { title?: unknown }
   const title = typeof body.title === "string" && body.title.trim() ? body.title.trim().slice(0, 80) : "Untitled set"
   return c.json({ id: await createSet(c.env.DB, c.get("userId"), title) }, 201)
+})
+
+/** Plenty for the size caps in the set rules. */
+const MAX_DOCUMENT_BYTES = 512_000
+
+/**
+ * Creates a set from a set document (see /api/schema/set.json). A malformed
+ * document is a 422 listing every issue by JSON Pointer; a well-formed one is
+ * saved even while not yet playable, like an editor save, unless
+ * ?requirePlayable=true. ?dryRun=true checks without saving, and MC options
+ * are shuffled unless ?shuffle=false.
+ */
+app.post("/sets/import", async (c) => {
+  if (Number(c.req.header("Content-Length") ?? 0) > MAX_DOCUMENT_BYTES) return c.json({ error: "document too large" }, 413)
+  const body = await c.req.text()
+  if (body.length > MAX_DOCUMENT_BYTES) return c.json({ error: "document too large" }, 413)
+  let input: unknown
+  try {
+    input = JSON.parse(body)
+  } catch {
+    return c.json({ error: "that isn't JSON", issues: [{ path: "", message: "not valid JSON" }] }, 422)
+  }
+  const parsed = parseSetDocument(input)
+  if (!parsed.ok) return c.json({ error: "that isn't a valid set document", issues: parsed.issues }, 422)
+
+  const set = fromDocument(parsed.document, crypto.randomUUID(), c.req.query("shuffle") === "false" ? undefined : Math.random)
+  const problems = setProblems(set)
+  const playable = isPlayable(set)
+  if (c.req.query("requirePlayable") === "true" && !playable)
+    return c.json({ error: "that set isn't playable yet", playable, problems }, 422)
+  if (c.req.query("dryRun") === "true") return c.json({ playable, problems })
+  await insertSet(c.env.DB, c.get("userId"), set)
+  return c.json({ id: set.id, playable, problems }, 201)
+})
+
+app.get("/sets/:id/document", async (c) => {
+  const set = await loadSet(c.env.DB, c.get("userId"), c.req.param("id"))
+  return set ? c.json(toDocument(set)) : c.json({ error: "set not found" }, 404)
 })
 
 app.get("/sets/:id", async (c) => {

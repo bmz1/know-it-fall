@@ -111,18 +111,9 @@ export const createSet = async (db: D1Database, ownerId: string, title: string):
   return id
 }
 
-/**
- * Replaces a set's contents in one batch (D1 runs a batch as a transaction).
- * Category and question ids are always fresh, so a client can't reach rows
- * outside its own set. Returns null if the set isn't the owner's.
- */
-export const saveSet = async (db: D1Database, ownerId: string, set: GameSet): Promise<SetProblem[] | null> => {
-  if (!(await ownsSet(db, ownerId, set.id))) return null
-  const statements: D1PreparedStatement[] = [
-    db.prepare("UPDATE question_set SET title = ?, updated_at = ? WHERE id = ?").bind(set.title, Date.now(), set.id),
-    db.prepare("DELETE FROM question WHERE set_id = ?").bind(set.id),
-    db.prepare("DELETE FROM category WHERE set_id = ?").bind(set.id),
-  ]
+/** Rows for a set's categories and questions, with fresh ids so a client can't reach rows outside its own set. */
+const contentStatements = (db: D1Database, set: GameSet): D1PreparedStatement[] => {
+  const statements: D1PreparedStatement[] = []
   const insertQuestion = db.prepare(
     "INSERT INTO question (id, set_id, category_id, pool, kind, prompt, payload, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
   )
@@ -154,8 +145,33 @@ export const saveSet = async (db: D1Database, ownerId: string, set: GameSet): Pr
       insertQuestion.bind(crypto.randomUUID(), set.id, null, "race", q.kind, q.prompt, payloadOf(q), position++),
     )
   }
-  await db.batch(statements)
+  return statements
+}
+
+/**
+ * Replaces a set's contents in one batch (D1 runs a batch as a transaction).
+ * Returns null if the set isn't the owner's.
+ */
+export const saveSet = async (db: D1Database, ownerId: string, set: GameSet): Promise<SetProblem[] | null> => {
+  if (!(await ownsSet(db, ownerId, set.id))) return null
+  await db.batch([
+    db.prepare("UPDATE question_set SET title = ?, updated_at = ? WHERE id = ?").bind(set.title, Date.now(), set.id),
+    db.prepare("DELETE FROM question WHERE set_id = ?").bind(set.id),
+    db.prepare("DELETE FROM category WHERE set_id = ?").bind(set.id),
+    ...contentStatements(db, set),
+  ])
   return setProblems(set)
+}
+
+/** Creates a set with its contents in one batch, so a failed import leaves nothing behind. */
+export const insertSet = async (db: D1Database, ownerId: string, set: GameSet): Promise<void> => {
+  const now = Date.now()
+  await db.batch([
+    db
+      .prepare("INSERT INTO question_set (id, owner_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
+      .bind(set.id, ownerId, set.title, now, now),
+    ...contentStatements(db, set),
+  ])
 }
 
 export const ownsSet = async (db: D1Database, ownerId: string, setId: string): Promise<boolean> =>
