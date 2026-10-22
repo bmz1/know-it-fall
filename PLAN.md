@@ -51,7 +51,7 @@ Three category rounds of 6 questions, then a race finale; the leader is everyone
 ### Each question
 
 1. **Targeting (8s).** Players with power-ups left pick one and a target, or skip this question. A player uses at most one power-up per question. The TV and phones show only the category, question number and kind, not the question. Max one effect per target per question: first come, first served, and a bounced attacker keeps the power-up. Nobody can target themselves. Ends early once every connected holder has attacked or skipped; skipped entirely when no connected player has one left.
-2. **Answering (20s; 25s for closest number).** Effects hit when answering opens. The first answer is final. Ends early once every connected player has answered.
+2. **Answering (10s, every question type).** Effects hit when answering opens. A first tap picks an option (orange ring) and can be changed; tapping the pick again locks it in (white ring, final). Closest number syncs the guess as a pick and has a Lock in button. A pick nobody locked in counts at the deadline, ranked after every locked-in answer. Ends early once every connected player has locked in.
 3. **Reveal (\~17s on TV).** Who attacked whom (only when there were attacks) → answer distribution → correct answer → answer order → score deltas. Scores on screen only change at the deltas step.
 4. Each phone shows its own result once the TV shows the correct answer: correct or not, rank, points (closest number: the answer, your guess, how far off, your rank).
 
@@ -66,7 +66,7 @@ Three category rounds of 6 questions, then a race finale; the leader is everyone
 | Closest number, by distance rank 1st → 5th | 1000 / 700 / 500 / 300 / 100 |
 | Closest number, exact hit | +500 |
 
-Answer order uses the time the Durable Object receives the answer. Closest-number ties are broken by that order.
+Answer order uses the time the Durable Object receives the locked-in answer; picks that only count at the deadline come after, in the order they were last changed. Closest-number ties are broken by that order.
 
 ### Power-ups
 
@@ -82,7 +82,7 @@ Answer order uses the time the Durable Object receives the answer. Closest-numbe
 
 - **Track:** 15 units, avatars as runners on the TV. The round-3 standings screen previews the head starts.
 - **Head start by final rank:** 1st starts at 4 units, last at 0, others spread evenly between; tied scores share the better start.
-- **Each race question:** targeting (8s) → answer (15s, MC only) → run (5s): the TV shows the correct answer and the runners move.
+- **Each race question:** targeting (8s) → answer (10s, MC only) → run (5s): the TV shows the correct answer and the runners move.
 - **Movement:** the first 3 correct answers move +3 / +2 / +1. Everyone else stays put. Race questions add no points.
 - **Power-ups:** still active; everyone gets one for the whole race.
 - **End:** first runner across the line wins. If several cross on the same question, the faster answer wins. Hard cap of 10 questions; after that, the furthest runner wins, then game score.
@@ -94,17 +94,17 @@ A podium and the full order on the TV, and each player's place on their phone, r
 
 ## Time budget
 
-Timers were lengthened after the first try felt rushed (Oct 18, 2026). Worst case, with every timer running out, a game now runs about 24 minutes plus breaks; real games run shorter because every phase that waits on players ends early once they have all acted.
+Timers were lengthened after the first try felt rushed (Oct 18, 2026), then answering was cut to 10s for every question (Oct 22, 2026). Worst case, with every timer running out, a game now runs about 18 minutes plus breaks; real games run shorter because every phase that waits on players ends early once they have all acted.
 
 | Segment | Math | Duration |
 | --- | --- | --- |
 | Lobby | join, draw, ready | \~3 min |
-| Category rounds | 3 × (19s vote + 6 × 42s questions) + breaks | \~13 min 30s + breaks |
-| Race finale | up to 10 × (8s target + 15s answer + 5s run) | \~4 min 40s |
+| Category rounds | 3 × (19s vote + 6 × 32s questions) + breaks | \~10 min 30s + breaks |
+| Race finale | up to 10 × (8s target + 10s answer + 5s run) | \~3 min 50s |
 | Final results | podium | \~1 min |
-| **Total** |  | **\~22–24 min + breaks** |
+| **Total** |  | **\~18 min + breaks** |
 
-A 42s question = 8s targeting + 20s answering + 14s reveal (\~17.5s with attacks). Closest-number questions add 5s.
+A 32s question = 8s targeting + 10s answering + 14s reveal (\~17.5s with attacks).
 
 ## Architecture on Cloudflare
 
@@ -202,7 +202,8 @@ export const ClientMsg = Schema.Union([
   Schema.TaggedStruct("Hold", {}),                            // skip this question, keep the power-ups
   Schema.TaggedStruct("NextRound", {}),                       // between rounds: ready to go on
   Schema.TaggedStruct("SkipWait", {}),                        // VIP only: go on without whoever isn't ready
-  Schema.TaggedStruct("Answer", { questionId: Schema.String, value: AnswerValue }),
+  Schema.TaggedStruct("Pick", { questionId: Schema.String, value: AnswerValue }), // changeable; counts at the deadline
+  Schema.TaggedStruct("Answer", { questionId: Schema.String, value: AnswerValue }), // final
   Schema.TaggedStruct("Ping", { clientTime: Schema.Number }),
 ])
 
@@ -265,7 +266,7 @@ CREATE TABLE question (
 CREATE INDEX question_by_set ON question(set_id, pool);
 ```
 
-**Payload per kind:** `mc` = `{ options: string[2..4], correct: number }`, `tf` = `{ correct: boolean }`, `number` = `{ answer: number, min: number, max: number, unit?: string }`. Every kind may add `image?: string`, an R2 key that must belong to the set. The phone's number input is clamped to `min`–`max`.
+**Payload per kind:** `mc` = `{ options: string[2..4], correct: number }`, `tf` = `{ correct: boolean }`, `number` = `{ answer: number, min: number, max: number, unit?: string }`. Every kind may add `image?: string`, an R2 key that must belong to the set. The phone's number input takes whole numbers only, clamped to `min`–`max`.
 
 **Saving** replaces the whole set in one D1 batch, scoped to its owner. Category and question rows get fresh ids on every save, so a client can't reach rows outside its own set. Drafts can be saved while not yet playable; the editor and the save response list what's missing.
 
@@ -279,6 +280,7 @@ CREATE INDEX question_by_set ON question(set_id, pool);
 | At least 10 race questions, all MC | Error | One per race question, 10-question cap |
 | MC has 2–4 non-empty, distinct options, exactly one correct | Error | Bomb and answer UI assume it |
 | Number questions have `min` < `answer` < `max` | Error | Distance ranking stays sane |
+| Number questions use whole numbers for `answer`, `min` and `max` | Error | Phones only take whole-number guesses |
 | Every question has a prompt; the set has a title; categories have distinct names | Error | Nothing blank on the TV |
 | At most 20 categories, 40 questions per category, 30 race questions; prompts ≤ 300 and options ≤ 100 characters | Error | Keeps a set well inside a DO storage value |
 

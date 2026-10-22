@@ -2,26 +2,42 @@ import { formatNumber } from "@/components/format"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Lock } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 
-/** A slider step that gives about 100 stops over the range: 1 for 0–100, 0.1 for 0–10. */
-const stepFor = (min: number, max: number) => Math.min(1, 10 ** Math.floor(Math.log10(Math.max(max - min, 1e-9) / 100)))
+const PICK_DEBOUNCE_MS = 300
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 
 export const NumberInput = ({
   range,
   locked,
+  picked,
+  onPick,
   onSubmit,
 }: {
   range: { min: number; max: number; unit?: string | undefined }
   locked: number | undefined
+  /** The guess the server holds for this player, which counts at the deadline unless locked in. */
+  picked: number | undefined
+  onPick: (value: number) => void
   onSubmit: (value: number) => void
 }) => {
   const { min, max, unit } = range
-  const [text, setText] = useState(String(Math.round((min + max) / 2)))
+  const [text, setText] = useState(String(picked ?? Math.round((min + max) / 2)))
+  const [touched, setTouched] = useState(false)
   const value = Number(text)
-  const valid = text.trim() !== "" && Number.isFinite(value) && value >= min && value <= max
+  const valid = text.trim() !== "" && Number.isInteger(value) && value >= min && value <= max
+  const edit = (next: string) => {
+    setText(next)
+    setTouched(true)
+  }
+
+  // Keep the server's pick in step with the input once the player has moved it, so it counts if time runs out.
+  useEffect(() => {
+    if (!touched || !valid || locked !== undefined || value === picked) return
+    const timer = setTimeout(() => onPick(value), PICK_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [touched, valid, locked, value, picked, onPick])
 
   if (locked !== undefined) {
     return (
@@ -43,13 +59,13 @@ export const NumberInput = ({
     >
       <Input
         type="number"
-        inputMode="decimal"
+        inputMode="numeric"
         min={min}
         max={max}
-        step="any"
+        step={1}
         value={text}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={() => Number.isFinite(value) && text !== "" && setText(String(clamp(value, min, max)))}
+        onChange={(e) => edit(e.target.value)}
+        onBlur={() => Number.isFinite(value) && text !== "" && setText(String(clamp(Math.round(value), Math.ceil(min), Math.floor(max))))}
         aria-label="Your guess"
         className="h-20 text-center text-5xl font-black tabular-nums"
       />
@@ -57,9 +73,9 @@ export const NumberInput = ({
         type="range"
         min={min}
         max={max}
-        step={stepFor(min, max)}
+        step={1}
         value={valid ? value : min}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => edit(e.target.value)}
         aria-label="Your guess, slider"
         className="w-full accent-amber-400"
       />
@@ -70,6 +86,7 @@ export const NumberInput = ({
       <Button type="submit" size="lg" className="h-16 text-2xl" disabled={!valid}>
         Lock in
       </Button>
+      <p className="text-center text-sm text-muted-foreground">Not locked in when time runs out? Your last guess counts.</p>
     </form>
   )
 }

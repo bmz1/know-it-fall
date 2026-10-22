@@ -22,6 +22,7 @@ import { scoreChoice, scoreNumber } from "./scoring.js"
 import {
   connectedPlayers,
   reject,
+  type Answer,
   type CategoryRound,
   type GameState,
   type Phase,
@@ -36,9 +37,8 @@ export const VOTE_RESULT_MS = 4_000
 export const TARGETING_MS = 8_000
 /** Effects clear themselves this long after answering opens, at the latest. */
 export const EFFECT_MS = 6_000
-export const ANSWER_MS = 20_000
-export const NUMBER_ANSWER_MS = 25_000
-export const RACE_ANSWER_MS = 15_000
+/** Every question, closest number and race included. */
+export const ANSWER_MS = 10_000
 export const RUN_MS = 5_000
 
 type Random = () => number
@@ -51,9 +51,6 @@ export const REVEAL_STEPS: readonly (readonly [RevealStep, number])[] = [
   ["order", 3_500],
   ["deltas", 4_000],
 ]
-
-const answerMs = (q: Question, round: Round) =>
-  round === "race" ? RACE_ANSWER_MS : q.kind === "number" ? NUMBER_ANSWER_MS : ANSWER_MS
 
 export const currentQuestion = (state: RoomState): Question | undefined => {
   const { phase, game } = state
@@ -69,7 +66,7 @@ const openAnswering = (state: RoomState, now: number): RoomState => {
   const { phase } = state
   const question = currentQuestion(state)
   if (phase._tag !== "Targeting" || !question) return state
-  const opened = { round: phase.round, q: phase.q, openedAt: now, deadline: now + answerMs(question, phase.round) }
+  const opened = { round: phase.round, q: phase.q, openedAt: now, deadline: now + ANSWER_MS }
   return { ...state, phase: { _tag: "Answering", ...opened } }
 }
 
@@ -88,7 +85,7 @@ export const deciding = (state: RoomState): PlayerId[] => {
 /** Each question starts with targeting, unless nobody connected holds a power-up. */
 const openQuestion = (state: RoomState, round: Round, q: number, now: number): RoomState => {
   if (!state.game?.questions[q]) return { ...state, phase: { _tag: "Results" } }
-  const reset = withGame(state, () => ({ answers: {}, results: [], attacks: [], holding: [] }))
+  const reset = withGame(state, () => ({ answers: {}, picks: {}, results: [], attacks: [], holding: [] }))
   const targeting: RoomState = { ...reset, phase: { _tag: "Targeting", round, q, deadline: now + TARGETING_MS } }
   return deciding(targeting).length > 0 ? targeting : openAnswering(targeting, now)
 }
@@ -190,6 +187,7 @@ export const startGame = (state: RoomState, set: GameSet, now: number, random: R
     category: { id: "", name: "" },
     questions: [],
     answers: {},
+    picks: {},
     results: [],
     scores: Object.fromEntries(state.players.map((p) => [p.id, 0])),
   }
@@ -370,8 +368,23 @@ const finishGame = (state: RoomState): RoomState => {
   return { ...expirePowerUps(decided), phase: { _tag: "Results" } }
 }
 
+/**
+ * Picks nobody locked in count as answers at the deadline, after every
+ * locked-in answer and in the order they were last changed.
+ */
+const lockPicks = (state: RoomState): RoomState => {
+  const { phase, game } = state
+  if (phase._tag !== "Answering" || !game) return state
+  const late = (Object.entries(game.picks) as [PlayerId, Answer][])
+    .filter(([id]) => !game.answers[id])
+    .sort(([, a], [, b]) => a.at - b.at)
+    .map(([id, { value }]) => [id, { value, at: phase.deadline }] as const)
+  return withGame(state, (g) => ({ answers: { ...g.answers, ...Object.fromEntries(late) }, picks: {} }))
+}
+
 /** Score the question and start walking the reveal. */
-const reveal = (state: RoomState, now: number): RoomState => {
+const reveal = (unlocked: RoomState, now: number): RoomState => {
+  const state = lockPicks(unlocked)
   const { phase, game } = state
   if (phase._tag === "Answering" && phase.round === "race") return runRace(state, now)
   const question = currentQuestion(state)
@@ -406,10 +419,48 @@ const closeIfAllActed = (state: RoomState, now: number, random: Random): RoomSta
 
 const validAnswer = (question: Question, value: AnswerValue): boolean => {
   if (question.kind === "number")
-    return value._tag === "Guess" && value.value >= question.min && value.value <= question.max
+    return (
+      value._tag === "Guess" &&
+      Number.isInteger(value.value) &&
+      value.value >= question.min &&
+      value.value <= question.max
+    )
   return value._tag === "Choice" && value.index >= 0 && value.index < optionsOf(question).length
 }
 
+const checkAnswer = (
+  state: RoomState,
+  id: PlayerId,
+  questionId: string,
+  value: AnswerValue,
+  now: number,
+): Effect.Effect<void, Rejection> => {
+  const { phase, game } = state
+  const question = currentQuestion(state)
+  if (phase._tag !== "Answering" || !game || !question || question.id !== questionId) {
+    return reject("This question is closed")
+  }
+  if (!isPlayer(state, id)) return reject("You are not in this game")
+  if (game.answers[id]) return reject("Your answer is locked in")
+  if (now > phase.deadline) return reject("Too late!")
+  if (!validAnswer(question, value)) return reject("That is not a valid answer")
+  return Effect.void
+}
+
+/** A tentative answer: it can change until the deadline, and counts then if nothing was locked in. */
+export const submitPick = (
+  state: RoomState,
+  id: PlayerId,
+  questionId: string,
+  value: AnswerValue,
+  now: number,
+): Effect.Effect<RoomState, Rejection> =>
+  Effect.as(
+    checkAnswer(state, id, questionId, value, now),
+    withGame(state, (g) => ({ picks: { ...g.picks, [id]: { value, at: now } } })),
+  )
+
+/** A locked-in answer: final, and its arrival decides answer order. */
 export const submitAnswer = (
   state: RoomState,
   id: PlayerId,
@@ -417,19 +468,11 @@ export const submitAnswer = (
   value: AnswerValue,
   now: number,
   random: Random,
-): Effect.Effect<RoomState, Rejection> => {
-  const { phase, game } = state
-  const question = currentQuestion(state)
-  if (phase._tag !== "Answering" || !game || !question || question.id !== questionId) {
-    return reject("This question is closed")
-  }
-  if (!isPlayer(state, id)) return reject("You are not in this game")
-  if (game.answers[id]) return reject("Your first answer is final")
-  if (now > phase.deadline) return reject("Too late!")
-  if (!validAnswer(question, value)) return reject("That is not a valid answer")
-  const answered = withGame(state, (g) => ({ answers: { ...g.answers, [id]: { value, at: now } } }))
-  return Effect.succeed(closeIfAllActed(answered, now, random))
-}
+): Effect.Effect<RoomState, Rejection> =>
+  Effect.map(checkAnswer(state, id, questionId, value, now), () => {
+    const answered = withGame(state, (g) => ({ answers: { ...g.answers, [id]: { value, at: now } } }))
+    return closeIfAllActed(answered, now, random)
+  })
 
 /** After a category round: the next round's vote, or the race after round 3. */
 const nextRound = (state: RoomState, now: number, random: Random): RoomState => {

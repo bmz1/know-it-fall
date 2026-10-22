@@ -39,6 +39,7 @@ const questionProblems = (q: Question, where: string): SetProblem[] => {
   }
   if (q.kind === "number") {
     if (![q.answer, q.min, q.max].every(Number.isFinite)) problems.push("needs an answer, min and max")
+    else if (![q.answer, q.min, q.max].every(Number.isInteger)) problems.push("needs whole numbers")
     else if (!(q.min < q.answer && q.answer < q.max)) problems.push("needs min < answer < max")
   }
   return problems.map((message) => ({ severity: "error", where, message }))

@@ -63,6 +63,8 @@ const AnsweringScreen = ({
           <NumberInput
             range={question.range}
             locked={answer?._tag === "Guess" ? answer.value : undefined}
+            picked={stage.pick?._tag === "Guess" ? stage.pick.value : undefined}
+            onPick={(value) => send({ _tag: "Pick", questionId: question.id, value: { _tag: "Guess", value } })}
             onSubmit={(value) => send({ _tag: "Answer", questionId: question.id, value: { _tag: "Guess", value } })}
           />
         ) : (
@@ -110,8 +112,9 @@ const Bombable = ({
   )
 }
 
+/** First tap picks (still changeable, counts when time runs out); tapping the pick again locks it in. */
 const ChoiceButtons = ({
-  stage: { question, answer, hit },
+  stage: { question, answer, pick, hit },
   chosen,
   bombSlots,
   offset,
@@ -124,32 +127,48 @@ const ChoiceButtons = ({
   send: (msg: ClientMsg) => void
 }) => {
   const [defused, setDefused] = useState<number[]>([])
+  const [picked, setPicked] = useState(pick?._tag === "Choice" ? pick.index : undefined)
   const [expired] = useCleared(hit?.clearBy ?? 0, offset)
   const bombed = (i: number) => bombSlots.includes(i) && !defused.includes(i) && !expired
 
+  const tap = (index: number) => {
+    const value = { _tag: "Choice", index } as const
+    if (picked === index) return send({ _tag: "Answer", questionId: question.id, value })
+    setPicked(index)
+    send({ _tag: "Pick", questionId: question.id, value })
+  }
+
   return (
     <>
-      {answer && (
+      {answer ? (
         <p className="flex items-center gap-2 font-semibold text-emerald-400">
           <Lock className="size-4" /> Locked in. Watch the TV!
+        </p>
+      ) : (
+        <p className={cn("font-semibold", picked === undefined ? "text-muted-foreground" : "text-orange-400")}>
+          {picked === undefined ? "Tap to pick, tap again to lock in" : "Tap again to lock in, or pick another"}
         </p>
       )}
       <div className={cn("grid flex-1 gap-3", question.options.length > 2 ? "grid-cols-2" : "grid-cols-1")}>
         {question.options.map((option, i) => {
           const { bg, icon: Icon } = optionStyle(i)
+          const isPicked = answer === undefined && picked === i
           return (
             <div key={i} className="relative flex">
               <button
                 type="button"
                 disabled={answer !== undefined}
-                onClick={() => send({ _tag: "Answer", questionId: question.id, value: { _tag: "Choice", index: i } })}
+                aria-pressed={isPicked || chosen === i}
+                onClick={() => tap(i)}
                 className={cn(
-                  "flex min-h-28 flex-1 flex-col items-center justify-center gap-2 rounded-2xl p-3 text-lg font-bold text-white transition active:scale-95",
+                  "relative flex min-h-28 flex-1 flex-col items-center justify-center gap-2 rounded-2xl p-3 text-lg font-bold text-white transition active:scale-95",
                   bg,
                   answer !== undefined && chosen !== i && "opacity-25",
-                  chosen === i && "ring-4 ring-white",
+                  isPicked && "ring-4 ring-orange-400 ring-offset-4 ring-offset-background",
+                  chosen === i && "ring-4 ring-white ring-offset-4 ring-offset-background",
                 )}
               >
+                {chosen === i && <Lock className="absolute top-2 right-2 size-5" />}
                 <Icon className="size-8 fill-white/30" />
                 {option}
               </button>
