@@ -4,9 +4,6 @@ import { Input } from "@/components/ui/input"
 import { Lock } from "lucide-react"
 import { useEffect, useState } from "react"
 
-/** A slider step that gives about 100 stops over the range: 1 for 0–100, 0.1 for 0–10. */
-const stepFor = (min: number, max: number) => Math.min(1, 10 ** Math.floor(Math.log10(Math.max(max - min, 1e-9) / 100)))
-
 const PICK_DEBOUNCE_MS = 300
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
@@ -76,7 +73,7 @@ export const NumberInput = ({
         type="range"
         min={min}
         max={max}
-        step={stepFor(min, max)}
+        step={1}
         value={valid ? value : min}
         onChange={(e) => edit(e.target.value)}
         aria-label="Your guess, slider"
