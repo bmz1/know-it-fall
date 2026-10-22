@@ -10,8 +10,8 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import type { DocumentIssue, SetProblem } from "@kif/protocol"
-import { CircleAlert, CircleCheck, Loader2, TriangleAlert, Upload } from "lucide-react"
+import { setPrompt, type DocumentIssue, type SetProblem } from "@kif/protocol"
+import { CircleAlert, CircleCheck, Loader2, Sparkles, TriangleAlert, Upload } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 
@@ -62,8 +62,24 @@ export const ImportDialog = () => {
       <AlertDialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
         <AlertDialogHeader>
           <AlertDialogTitle>Import a set</AlertDialogTitle>
-          <AlertDialogDescription>Paste a set document as JSON. It's imported as a new set.</AlertDialogDescription>
+          <AlertDialogDescription>
+            Paste a set document as JSON. It's imported as a new set. To have an AI write one, copy the prompt, add your
+            topic, and paste its answer here.
+          </AlertDialogDescription>
         </AlertDialogHeader>
+        <Button
+          size="sm"
+          variant="outline"
+          className="self-start"
+          onClick={() =>
+            navigator.clipboard.writeText(setPrompt()).then(
+              () => toast.success("Prompt copied. Add your topic!"),
+              () => toast.error("Couldn't copy"),
+            )
+          }
+        >
+          <Sparkles /> Copy AI prompt
+        </Button>
         <Textarea
           aria-label="Set document"
           placeholder='{ "format": "kif-set@1", "title": "…", "categories": […], "race": […] }'
