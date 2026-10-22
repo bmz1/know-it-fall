@@ -38,7 +38,7 @@ const app = new Hono<AppEnv>().basePath("/api")
 
 app.get("/health", (c) => c.json({ ok: true }))
 
-// The set document format, e.g. to hand an AI as its output schema. Public: it holds no data.
+// The set document format, for whatever generates sets. Public: it holds no data.
 const SET_DOCUMENT_SCHEMA = setDocumentJsonSchema()
 app.get("/schema/set.json", (c) => c.json(SET_DOCUMENT_SCHEMA, 200, { "Cache-Control": "public, max-age=300" }))
 

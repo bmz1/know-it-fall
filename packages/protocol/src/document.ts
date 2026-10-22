@@ -9,8 +9,8 @@ import {
 } from "./rules.js"
 import type { Category, GameSet, McQuestion, Question } from "./set.js"
 
-// The set document: how sets travel in and out (AI-generated JSON, import,
-// export). Unlike GameSet it has no ids or images, and an MC answer is the
+// The set document: how sets travel in and out through the API (import,
+// export), e.g. JSON generated outside the app. Unlike GameSet it has no ids or images, and an MC answer is the
 // option's text rather than its index, so a mixed-up answer is caught instead
 // of silently pointing at the wrong option.
 
@@ -141,7 +141,7 @@ const shuffled = <A>(items: readonly A[], random: () => number): A[] => {
 
 /**
  * A checked document as a GameSet. With `random`, MC options are shuffled:
- * AI-written sets tend to put the correct answer in the same slot.
+ * generated sets tend to put the correct answer in the same slot.
  */
 export const fromDocument = (doc: SetDocument, id: string, random?: () => number): GameSet => {
   let n = 0
@@ -192,7 +192,7 @@ export const toDocument = (set: GameSet): SetDocument => {
   }
 }
 
-/** The document's JSON Schema (draft 2020-12), e.g. to hand an AI as its output format. */
+/** The document's JSON Schema (draft 2020-12), for whatever generates documents. */
 export const setDocumentJsonSchema = (): Record<string, unknown> => {
   const { schema, definitions } = Schema.toJsonSchemaDocument(SetDocument, { onExcessProperty: "error" })
   // Inline the root: some structured-output APIs want an object at the top, not a $ref.
