@@ -51,7 +51,7 @@ Three category rounds of 6 questions, then a race finale; the leader is everyone
 ### Each question
 
 1. **Targeting (8s).** Players with power-ups left pick one and a target, or skip this question. A player uses at most one power-up per question. The TV and phones show only the category, question number and kind, not the question. Max one effect per target per question: first come, first served, and a bounced attacker keeps the power-up. Nobody can target themselves. Ends early once every connected holder has attacked or skipped; skipped entirely when no connected player has one left.
-2. **Answering (20s; 25s for closest number).** Effects hit when answering opens. A first tap picks an option (orange ring) and can be changed; tapping the pick again locks it in (white ring, final). Closest number syncs the guess as a pick and has a Lock in button. A pick nobody locked in counts at the deadline, ranked after every locked-in answer. Ends early once every connected player has locked in.
+2. **Answering (10s, every question type).** Effects hit when answering opens. A first tap picks an option (orange ring) and can be changed; tapping the pick again locks it in (white ring, final). Closest number syncs the guess as a pick and has a Lock in button. A pick nobody locked in counts at the deadline, ranked after every locked-in answer. Ends early once every connected player has locked in.
 3. **Reveal (\~17s on TV).** Who attacked whom (only when there were attacks) → answer distribution → correct answer → answer order → score deltas. Scores on screen only change at the deltas step.
 4. Each phone shows its own result once the TV shows the correct answer: correct or not, rank, points (closest number: the answer, your guess, how far off, your rank).
 
@@ -82,7 +82,7 @@ Answer order uses the time the Durable Object receives the locked-in answer; pic
 
 - **Track:** 15 units, avatars as runners on the TV. The round-3 standings screen previews the head starts.
 - **Head start by final rank:** 1st starts at 4 units, last at 0, others spread evenly between; tied scores share the better start.
-- **Each race question:** targeting (8s) → answer (15s, MC only) → run (5s): the TV shows the correct answer and the runners move.
+- **Each race question:** targeting (8s) → answer (10s, MC only) → run (5s): the TV shows the correct answer and the runners move.
 - **Movement:** the first 3 correct answers move +3 / +2 / +1. Everyone else stays put. Race questions add no points.
 - **Power-ups:** still active; everyone gets one for the whole race.
 - **End:** first runner across the line wins. If several cross on the same question, the faster answer wins. Hard cap of 10 questions; after that, the furthest runner wins, then game score.
@@ -94,17 +94,17 @@ A podium and the full order on the TV, and each player's place on their phone, r
 
 ## Time budget
 
-Timers were lengthened after the first try felt rushed (Oct 18, 2026). Worst case, with every timer running out, a game now runs about 24 minutes plus breaks; real games run shorter because every phase that waits on players ends early once they have all acted.
+Timers were lengthened after the first try felt rushed (Oct 18, 2026), then answering was cut to 10s for every question (Oct 22, 2026). Worst case, with every timer running out, a game now runs about 18 minutes plus breaks; real games run shorter because every phase that waits on players ends early once they have all acted.
 
 | Segment | Math | Duration |
 | --- | --- | --- |
 | Lobby | join, draw, ready | \~3 min |
-| Category rounds | 3 × (19s vote + 6 × 42s questions) + breaks | \~13 min 30s + breaks |
-| Race finale | up to 10 × (8s target + 15s answer + 5s run) | \~4 min 40s |
+| Category rounds | 3 × (19s vote + 6 × 32s questions) + breaks | \~10 min 30s + breaks |
+| Race finale | up to 10 × (8s target + 10s answer + 5s run) | \~3 min 50s |
 | Final results | podium | \~1 min |
-| **Total** |  | **\~22–24 min + breaks** |
+| **Total** |  | **\~18 min + breaks** |
 
-A 42s question = 8s targeting + 20s answering + 14s reveal (\~17.5s with attacks). Closest-number questions add 5s.
+A 32s question = 8s targeting + 10s answering + 14s reveal (\~17.5s with attacks).
 
 ## Architecture on Cloudflare
 

@@ -6,10 +6,8 @@ import {
   EFFECT_MS,
   headStarts,
   nextDeadline,
-  RACE_ANSWER_MS,
   ranking,
   RUN_MS,
-  NUMBER_ANSWER_MS,
   REVEAL_STEPS,
   setPresence,
   skipWait,
@@ -83,7 +81,7 @@ const question = (s: RoomState) => {
   if (!("q" in s.phase) || !s.game) throw new Error("no question")
   return s.game.questions[s.phase.q]!
 }
-const opened = (s: RoomState) => at(s) - (question(s).kind === "number" ? NUMBER_ANSWER_MS : ANSWER_MS)
+const opened = (s: RoomState) => at(s) - ANSWER_MS
 const answer = (s: RoomState, n: number, value: ReturnType<typeof choice | typeof guess>, time = opened(s) + n) =>
   run(submitAnswer(s, id(n), question(s).id, value, time, zero))
 
@@ -410,7 +408,7 @@ describe("race finale", () => {
     return s
   }
   const raceAnswer = (s: RoomState, n: number, index: number, dt = n) =>
-    run(submitAnswer(s, id(n), question(s).id, choice(index), at(s) - RACE_ANSWER_MS + dt, zero))
+    run(submitAnswer(s, id(n), question(s).id, choice(index), at(s) - ANSWER_MS + dt, zero))
   const pos = (s: RoomState) => s.game?.race?.positions
 
   it("gives head starts by final rank: 4 for the leader, 0 for last, ties share the better", () => {
@@ -426,13 +424,13 @@ describe("race finale", () => {
     expect(hostView(roundEnd).stage).toMatchObject({ _tag: "RoundEnd", round: 3, race: { length: 15 } })
   })
 
-  it("starts with one power-up each and race questions on their own clock", () => {
+  it("starts with one power-up each and race questions on the same clock", () => {
     const { started } = race([3000, 1000, 0])
     expect(started.phase).toMatchObject({ _tag: "Targeting", round: "race", q: 0 })
     expect(Object.values(started.game?.powerUps ?? {}).map((p) => p.length)).toEqual([1, 1, 1])
     expect(hostView(started).stage).toMatchObject({ _tag: "Targeting", track: { length: 15 } })
     const s = toAnswering(started)
-    expect(s.phase._tag === "Answering" && s.phase.deadline - s.phase.openedAt).toBe(RACE_ANSWER_MS)
+    expect(s.phase._tag === "Answering" && s.phase.deadline - s.phase.openedAt).toBe(ANSWER_MS)
     expect(question(s).id).toBe("r0")
   })
 
@@ -564,11 +562,11 @@ describe("question loop", () => {
     expect(tick(s, at(s) - 1, zero)).toBe(s)
   })
 
-  it("gives closest number its longer clock and validates the range", () => {
+  it("gives closest number the same clock and validates the range", () => {
     let s = started(2)
     for (let q = 0; q < 5; q++) s = finishReveal(advance(s))
     expect(question(s).kind).toBe("number")
-    expect(at(s) - opened(s)).toBe(NUMBER_ANSWER_MS)
+    expect(s.phase._tag === "Answering" && s.phase.deadline - s.phase.openedAt).toBe(ANSWER_MS)
     expect(rejected(submitAnswer(s, id(1), question(s).id, guess(101), opened(s) + 1, zero))).toBe(true)
     expect(rejected(submitAnswer(s, id(1), question(s).id, guess(2.5), opened(s) + 1, zero))).toBe(true)
     expect(rejected(submitAnswer(s, id(1), question(s).id, choice(0), opened(s) + 1, zero))).toBe(true)

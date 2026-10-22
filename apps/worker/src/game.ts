@@ -37,9 +37,8 @@ export const VOTE_RESULT_MS = 4_000
 export const TARGETING_MS = 8_000
 /** Effects clear themselves this long after answering opens, at the latest. */
 export const EFFECT_MS = 6_000
-export const ANSWER_MS = 20_000
-export const NUMBER_ANSWER_MS = 25_000
-export const RACE_ANSWER_MS = 15_000
+/** Every question, closest number and race included. */
+export const ANSWER_MS = 10_000
 export const RUN_MS = 5_000
 
 type Random = () => number
@@ -52,9 +51,6 @@ export const REVEAL_STEPS: readonly (readonly [RevealStep, number])[] = [
   ["order", 3_500],
   ["deltas", 4_000],
 ]
-
-const answerMs = (q: Question, round: Round) =>
-  round === "race" ? RACE_ANSWER_MS : q.kind === "number" ? NUMBER_ANSWER_MS : ANSWER_MS
 
 export const currentQuestion = (state: RoomState): Question | undefined => {
   const { phase, game } = state
@@ -70,7 +66,7 @@ const openAnswering = (state: RoomState, now: number): RoomState => {
   const { phase } = state
   const question = currentQuestion(state)
   if (phase._tag !== "Targeting" || !question) return state
-  const opened = { round: phase.round, q: phase.q, openedAt: now, deadline: now + answerMs(question, phase.round) }
+  const opened = { round: phase.round, q: phase.q, openedAt: now, deadline: now + ANSWER_MS }
   return { ...state, phase: { _tag: "Answering", ...opened } }
 }
 
