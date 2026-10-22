@@ -5,6 +5,16 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* A wrong room code shakes the code boxes. */
+@theme {
+    --animate-shake: shake 0.4s ease-in-out;
+    @keyframes shake {
+        0%, 100% { transform: translateX(0); }
+        20%, 60% { transform: translateX(-8px); }
+        40%, 80% { transform: translateX(8px); }
+    }
+}
+
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: 'Geist Variable', sans-serif;

@@ -1,6 +1,6 @@
 import { Editor } from "@/routes/Editor"
 import { Home } from "@/routes/Home"
-import { Host } from "@/routes/Host"
+import { Host, HostNew } from "@/routes/Host"
 import { Login } from "@/routes/Login"
 import { Play } from "@/routes/Play"
 import { SetEditor } from "@/routes/SetEditor"
@@ -10,7 +10,7 @@ export const App = () => {
   const [, section, param] = window.location.pathname.split("/")
   switch (section) {
     case "host":
-      return <Host code={param?.toUpperCase()} />
+      return param === "new" ? <HostNew /> : <Host code={param?.toUpperCase()} />
     case "play":
       return <Play code={param?.toUpperCase()} />
     case "login":
