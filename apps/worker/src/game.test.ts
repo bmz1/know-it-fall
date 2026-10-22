@@ -17,6 +17,7 @@ import {
   submitAnswer,
   submitHold,
   submitNextRound,
+  submitPick,
   submitTarget,
   submitVeto,
   submitVote,
@@ -503,6 +504,39 @@ describe("question loop", () => {
     expect(rejected(submitAnswer(s, id(9), qid, choice(0), t, zero))).toBe(true)
     expect(rejected(submitAnswer(s, id(1), qid, choice(0), at(s) + 1, zero))).toBe(true)
     expect(rejected(submitAnswer(answer(s, 1, choice(0)), id(1), qid, choice(1), t, zero))).toBe(true)
+  })
+
+  it("lets a pick change until it is locked in, without closing the question", () => {
+    let s = started(2)
+    const qid = question(s).id
+    const pick = (st: RoomState, n: number, index: number, time: number) =>
+      run(submitPick(st, id(n), qid, choice(index), time))
+    s = pick(pick(s, 1, 0, opened(s) + 10), 1, 2, opened(s) + 20)
+    s = pick(s, 2, 1, opened(s) + 30)
+    expect(s.phase._tag).toBe("Answering")
+    expect(playerView(s, id(1)).stage).toMatchObject({ _tag: "Answering", pick: choice(2) })
+    expect(hostView(s).stage).toMatchObject({ answered: [] })
+    s = answer(s, 1, choice(2), opened(s) + 40)
+    expect(playerView(s, id(1)).stage).not.toHaveProperty("pick")
+    expect(rejected(submitPick(s, id(1), qid, choice(0), opened(s) + 50))).toBe(true)
+    expect(rejected(submitPick(s, id(2), qid, choice(9), opened(s) + 50))).toBe(true)
+    expect(rejected(submitPick(s, id(2), qid, choice(0), at(s) + 1))).toBe(true)
+  })
+
+  it("counts picks nobody locked in at the deadline, after every locked-in answer", () => {
+    let s = started(3)
+    const qid = question(s).id
+    s = run(submitPick(s, id(1), qid, choice(2), opened(s) + 1))
+    s = run(submitPick(s, id(2), qid, choice(0), opened(s) + 2))
+    s = answer(s, 3, choice(2), opened(s) + 5000)
+    s = run(submitPick(s, id(2), qid, choice(2), opened(s) + 6000))
+    s = advance(s)
+    expect(s.game?.results.map((r) => [r.playerId, r.rank])).toEqual([
+      [id(3), 1],
+      [id(1), 2],
+      [id(2), 3],
+    ])
+    expect(s.game?.picks).toEqual({})
   })
 
   it("closes early once every connected player has answered, and a drop can close it", () => {

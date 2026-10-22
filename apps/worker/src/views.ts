@@ -250,6 +250,7 @@ const playerStage = (state: RoomState, id: PlayerId): PlayerStage => {
         question,
         deadline: phase.deadline,
         ...(answer ? { answer } : {}),
+        ...(!answer && game.picks[id] ? { pick: game.picks[id].value } : {}),
         ...(attack ? { hit: { effect: attack.effect, from: attack.from, clearBy: phase.openedAt + EFFECT_MS } } : {}),
       }
     }

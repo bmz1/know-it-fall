@@ -51,7 +51,7 @@ Three category rounds of 6 questions, then a race finale; the leader is everyone
 ### Each question
 
 1. **Targeting (8s).** Players with power-ups left pick one and a target, or skip this question. A player uses at most one power-up per question. The TV and phones show only the category, question number and kind, not the question. Max one effect per target per question: first come, first served, and a bounced attacker keeps the power-up. Nobody can target themselves. Ends early once every connected holder has attacked or skipped; skipped entirely when no connected player has one left.
-2. **Answering (20s; 25s for closest number).** Effects hit when answering opens. The first answer is final. Ends early once every connected player has answered.
+2. **Answering (20s; 25s for closest number).** Effects hit when answering opens. A first tap picks an option (orange ring) and can be changed; tapping the pick again locks it in (white ring, final). Closest number syncs the guess as a pick and has a Lock in button. A pick nobody locked in counts at the deadline, ranked after every locked-in answer. Ends early once every connected player has locked in.
 3. **Reveal (\~17s on TV).** Who attacked whom (only when there were attacks) → answer distribution → correct answer → answer order → score deltas. Scores on screen only change at the deltas step.
 4. Each phone shows its own result once the TV shows the correct answer: correct or not, rank, points (closest number: the answer, your guess, how far off, your rank).
 
@@ -66,7 +66,7 @@ Three category rounds of 6 questions, then a race finale; the leader is everyone
 | Closest number, by distance rank 1st → 5th | 1000 / 700 / 500 / 300 / 100 |
 | Closest number, exact hit | +500 |
 
-Answer order uses the time the Durable Object receives the answer. Closest-number ties are broken by that order.
+Answer order uses the time the Durable Object receives the locked-in answer; picks that only count at the deadline come after, in the order they were last changed. Closest-number ties are broken by that order.
 
 ### Power-ups
 
@@ -202,7 +202,8 @@ export const ClientMsg = Schema.Union([
   Schema.TaggedStruct("Hold", {}),                            // skip this question, keep the power-ups
   Schema.TaggedStruct("NextRound", {}),                       // between rounds: ready to go on
   Schema.TaggedStruct("SkipWait", {}),                        // VIP only: go on without whoever isn't ready
-  Schema.TaggedStruct("Answer", { questionId: Schema.String, value: AnswerValue }),
+  Schema.TaggedStruct("Pick", { questionId: Schema.String, value: AnswerValue }), // changeable; counts at the deadline
+  Schema.TaggedStruct("Answer", { questionId: Schema.String, value: AnswerValue }), // final
   Schema.TaggedStruct("Ping", { clientTime: Schema.Number }),
 ])
 
