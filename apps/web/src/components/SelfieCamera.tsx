@@ -9,9 +9,14 @@ export const canUseCamera = () => typeof navigator !== "undefined" && !!navigato
 export const SelfieCamera = ({
   onSnap,
   onCancel,
+  onUnavailable,
+  cancelLabel = "Cancel",
 }: {
   onSnap: (video: HTMLVideoElement) => void
   onCancel: () => void
+  /** No camera, or permission refused; without it, the overlay explains and waits for Cancel. */
+  onUnavailable?: () => void
+  cancelLabel?: string
 }) => {
   const video = useRef<HTMLVideoElement>(null)
   const [state, setState] = useState<"starting" | "live" | "denied">("starting")
@@ -29,7 +34,11 @@ export const SelfieCamera = ({
         await video.current.play()
         setState("live")
       })
-      .catch(() => !cancelled && setState("denied"))
+      .catch(() => {
+        if (cancelled) return
+        if (onUnavailable) onUnavailable()
+        else setState("denied")
+      })
     return () => {
       cancelled = true
       stream?.getTracks().forEach((t) => t.stop())
@@ -42,14 +51,19 @@ export const SelfieCamera = ({
       {state === "starting" && <Loader2 className="absolute inset-0 m-auto size-10 animate-spin text-white" />}
       {state === "denied" && (
         <p className="absolute inset-0 grid place-items-center p-6 text-center text-white">
-          No camera access. Allow it in your browser settings, or draw instead.
+          No camera access. Allow it in your browser settings, or draw instead below.
         </p>
       )}
-      <div className="absolute inset-x-0 bottom-0 flex justify-center gap-3 bg-gradient-to-t from-black/70 p-3">
-        <Button type="button" variant="ghost" className="text-white" onClick={onCancel}>
-          Cancel
+      <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-3 bg-gradient-to-t from-black/70 p-3">
+        <Button type="button" variant="ghost" className="h-12 text-white" onClick={onCancel}>
+          {cancelLabel}
         </Button>
-        <Button type="button" disabled={state !== "live"} onClick={() => video.current && onSnap(video.current)}>
+        <Button
+          type="button"
+          className="h-12 px-8 text-lg font-bold"
+          disabled={state !== "live"}
+          onClick={() => video.current && onSnap(video.current)}
+        >
           Snap
         </Button>
       </div>

@@ -1,50 +1,35 @@
 import { formatNumber } from "@/components/format"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Lock } from "lucide-react"
-import { useEffect, useState } from "react"
-
-const PICK_DEBOUNCE_MS = 300
+import { Check } from "lucide-react"
+import { useState } from "react"
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 
+/** Closest number: set the guess, then Send. Sending is final, so moving the slider never sends anything. */
 export const NumberInput = ({
   range,
-  locked,
-  picked,
-  onPick,
-  onSubmit,
+  sent,
+  onAnswer,
 }: {
   range: { min: number; max: number; unit?: string | undefined }
-  locked: number | undefined
-  /** The guess the server holds for this player, which counts at the deadline unless locked in. */
-  picked: number | undefined
-  onPick: (value: number) => void
-  onSubmit: (value: number) => void
+  /** The guess the server holds for this player, if any. */
+  sent: number | undefined
+  onAnswer: (value: number) => void
 }) => {
   const { min, max, unit } = range
-  const [text, setText] = useState(String(picked ?? Math.round((min + max) / 2)))
-  const [touched, setTouched] = useState(false)
+  const [text, setText] = useState(String(Math.round((min + max) / 2)))
+  // Shown straight away; the server's copy catches up a moment later.
+  const [answered, setAnswered] = useState(sent)
   const value = Number(text)
   const valid = text.trim() !== "" && Number.isInteger(value) && value >= min && value <= max
-  const edit = (next: string) => {
-    setText(next)
-    setTouched(true)
-  }
 
-  // Keep the server's pick in step with the input once the player has moved it, so it counts if time runs out.
-  useEffect(() => {
-    if (!touched || !valid || locked !== undefined || value === picked) return
-    const timer = setTimeout(() => onPick(value), PICK_DEBOUNCE_MS)
-    return () => clearTimeout(timer)
-  }, [touched, valid, locked, value, picked, onPick])
-
-  if (locked !== undefined) {
+  if (answered !== undefined) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl bg-card p-6 text-center">
-        <Lock className="size-8 text-emerald-400" />
-        <p className="text-5xl font-black tabular-nums">{formatNumber(locked, unit)}</p>
-        <p className="text-muted-foreground">Locked in. Watch the TV!</p>
+        <Check className="size-8 text-emerald-400" />
+        <p className="text-5xl font-black tabular-nums">{formatNumber(answered, unit)}</p>
+        <p className="text-muted-foreground">Answer in! Watch the TV</p>
       </div>
     )
   }
@@ -54,7 +39,9 @@ export const NumberInput = ({
       className="flex flex-1 flex-col justify-center gap-5"
       onSubmit={(e) => {
         e.preventDefault()
-        if (valid) onSubmit(value)
+        if (!valid) return
+        setAnswered(value)
+        onAnswer(value)
       }}
     >
       <Input
@@ -64,7 +51,7 @@ export const NumberInput = ({
         max={max}
         step={1}
         value={text}
-        onChange={(e) => edit(e.target.value)}
+        onChange={(e) => setText(e.target.value)}
         onBlur={() => Number.isFinite(value) && text !== "" && setText(String(clamp(Math.round(value), Math.ceil(min), Math.floor(max))))}
         aria-label="Your guess"
         className="h-20 text-center text-5xl font-black tabular-nums"
@@ -75,7 +62,7 @@ export const NumberInput = ({
         max={max}
         step={1}
         value={valid ? value : min}
-        onChange={(e) => edit(e.target.value)}
+        onChange={(e) => setText(e.target.value)}
         aria-label="Your guess, slider"
         className="w-full accent-amber-400"
       />
@@ -84,9 +71,9 @@ export const NumberInput = ({
         <span>{formatNumber(max, unit)}</span>
       </div>
       <Button type="submit" size="lg" className="h-16 text-2xl" disabled={!valid}>
-        Lock in
+        Send
       </Button>
-      <p className="text-center text-sm text-muted-foreground">Not locked in when time runs out? Your last guess counts.</p>
+      <p className="text-center text-sm text-muted-foreground">Once sent, it's final.</p>
     </form>
   )
 }

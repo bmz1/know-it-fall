@@ -18,7 +18,6 @@ import {
   submitAnswer,
   submitHold,
   submitNextRound,
-  submitPick,
   submitTarget,
   submitVeto,
   submitVote,
@@ -201,8 +200,6 @@ export class Room extends DurableObject<Env> {
           return yield* self.commit(yield* setReady(state, yield* asPlayer, msg.ready, now))
         case "ForceStart":
           return yield* self.commit(yield* forceStart(state, yield* asPlayer, now))
-        case "Pick":
-          return yield* self.commit(yield* submitPick(state, yield* asPlayer, msg.questionId, msg.value, now))
         case "Answer":
           return yield* self.commit(
             yield* submitAnswer(state, yield* asPlayer, msg.questionId, msg.value, now, Math.random),

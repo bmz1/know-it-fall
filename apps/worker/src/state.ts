@@ -24,6 +24,8 @@ export type Phase =
       forcedBy: PlayerId | null
     }
   | { _tag: "Targeting"; round: Round; q: number; deadline: number }
+  /** Who hit whom, shown before the question opens; only when someone attacked. */
+  | { _tag: "Strike"; round: Round; q: number; deadline: number }
   | { _tag: "Answering"; round: Round; q: number; openedAt: number; deadline: number }
   | { _tag: "Reveal"; round: Round; q: number; step: RevealStep; deadline: number }
   /** No deadline: waits until every player is ready, or the VIP skips the wait. */
@@ -61,8 +63,6 @@ export interface GameState {
   holding: PlayerId[]
   /** Answers to the current question. */
   answers: Record<PlayerId, Answer>
-  /** Picks not locked in yet; each counts as an answer at the deadline unless its player locks one in. */
-  picks: Record<PlayerId, Answer>
   /** Scored outcome of the current question, set when its reveal starts. */
   results: AnswerResult[]
   scores: Record<PlayerId, number>

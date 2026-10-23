@@ -1,5 +1,7 @@
+import { lobbyStatus } from "@/components/lobbyStatus"
 import { PlayerTile } from "@/components/PlayerTile"
-import { MAX_PLAYERS, MIN_PLAYERS, type PlayerSummary } from "@kif/protocol"
+import { cn } from "@/lib/utils"
+import { MAX_PLAYERS, type PlayerSummary } from "@kif/protocol"
 import QRCode from "qrcode"
 import { useEffect, useState } from "react"
 
@@ -19,7 +21,7 @@ export const HostLobby = ({
     QRCode.toString(joinUrl, { type: "svg", margin: 1, errorCorrectionLevel: "M" }).then(setQr, console.error)
   }, [joinUrl])
 
-  const readyCount = players.filter((p) => p.ready && p.connected).length
+  const status = lobbyStatus(players, setTitle)
 
   return (
     <main className="grid min-h-svh grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-12 p-12">
@@ -38,22 +40,25 @@ export const HostLobby = ({
       </section>
 
       <section className="flex flex-col gap-8">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-4xl font-bold">
-            Players {players.length}/{MAX_PLAYERS}
-          </h2>
-          <p className="text-2xl text-muted-foreground">
-            {players.length < MIN_PLAYERS
-              ? `Waiting for at least ${MIN_PLAYERS} players`
-              : !setTitle
-                ? "Waiting for the VIP to pick a set"
-                : `${readyCount} ready · everyone taps Ready to start`}
-          </p>
-        </div>
+        {/* The one sentence everyone in the room should be able to read from the sofa. */}
+        <p
+          key={status.text}
+          role="status"
+          className={cn(
+            "animate-in fade-in text-5xl leading-tight font-black text-balance",
+            status.ready ? "text-emerald-400" : "text-amber-400",
+          )}
+        >
+          {status.text}
+        </p>
         <p className="text-3xl">
-          <span className="text-muted-foreground">Question set: </span>
+          <span className="text-muted-foreground">Questions: </span>
           <span className={setTitle ? "font-bold" : "text-muted-foreground italic"}>
             {setTitle ?? "the VIP picks on their phone"}
+          </span>
+          <span className="text-muted-foreground">
+            {" "}
+            · {players.length}/{MAX_PLAYERS} players
           </span>
         </p>
         <div className="grid grid-cols-5 gap-x-6 gap-y-10">

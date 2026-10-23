@@ -7,6 +7,7 @@ import { HostResults } from "@/host/HostResults"
 import { HostReveal } from "@/host/HostReveal"
 import { HostRoundEnd } from "@/host/HostRoundEnd"
 import { HostRun } from "@/host/HostRun"
+import { HostStrike } from "@/host/HostStrike"
 import { HostTargeting } from "@/host/HostTargeting"
 import { useSession } from "@/auth"
 import { Button } from "@/components/ui/button"
@@ -71,6 +72,8 @@ const HostScreen = ({ code }: { code: string }) => {
         <HostRoundEnd stage={stage} players={players} />
       ) : stage._tag === "Targeting" ? (
         <HostTargeting stage={stage} players={players} offset={offset} />
+      ) : stage._tag === "Strike" ? (
+        <HostStrike stage={stage} players={players} offset={offset} />
       ) : stage._tag === "Answering" ? (
         <HostAnswering stage={stage} players={players} offset={offset} />
       ) : stage._tag === "Reveal" ? (

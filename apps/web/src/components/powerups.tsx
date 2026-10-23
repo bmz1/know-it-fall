@@ -1,13 +1,47 @@
-import type { Attack, PlayerId, PowerUp } from "@kif/protocol"
+import { BOMB_TAPS, FREEZE_TAPS, type Attack, type PlayerId, type PowerUp } from "@kif/protocol"
 import { Bomb, Droplets, Snowflake, type LucideIcon } from "lucide-react"
 
 export const POWER_UP_STYLES: Record<
   PowerUp,
-  { name: string; verb: string; icon: LucideIcon; color: string; bg: string }
+  {
+    name: string
+    verb: string
+    icon: LucideIcon
+    color: string
+    bg: string
+    /** What it does to the target, for first-timers choosing one. */
+    does: string
+    /** How the target gets rid of it. */
+    clear: string
+  }
 > = {
-  freeze: { name: "Freeze", verb: "froze", icon: Snowflake, color: "text-sky-300", bg: "bg-sky-500" },
-  gloop: { name: "Gloop", verb: "glooped", icon: Droplets, color: "text-lime-300", bg: "bg-lime-600" },
-  bomb: { name: "Bomb", verb: "bombed", icon: Bomb, color: "text-orange-300", bg: "bg-orange-600" },
+  freeze: {
+    name: "Freeze",
+    verb: "froze",
+    icon: Snowflake,
+    color: "text-sky-300",
+    bg: "bg-sky-500",
+    does: "Ices over their whole screen",
+    clear: `Tap ${FREEZE_TAPS} times to break the ice`,
+  },
+  gloop: {
+    name: "Gloop",
+    verb: "glooped",
+    icon: Droplets,
+    color: "text-lime-300",
+    bg: "bg-lime-600",
+    does: "Splats goo over their screen",
+    clear: "Swipe the goo off",
+  },
+  bomb: {
+    name: "Bomb",
+    verb: "bombed",
+    icon: Bomb,
+    color: "text-orange-300",
+    bg: "bg-orange-600",
+    does: "Drops bombs on their answers",
+    clear: `Tap each bomb ${BOMB_TAPS} times to defuse it`,
+  },
 }
 
 export const PowerUpIcon = ({ powerUp, className = "size-6" }: { powerUp: PowerUp; className?: string }) => {
