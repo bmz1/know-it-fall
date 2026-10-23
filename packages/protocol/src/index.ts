@@ -66,7 +66,7 @@ export const PublicQuestion = Schema.Struct({
 export type PublicQuestion = typeof PublicQuestion.Type
 
 // The reveal walks these steps on short alarms; the TV renders the current one.
-export const RevealStep = Schema.Literals(["attacks", "distribution", "correct", "order", "deltas"])
+export const RevealStep = Schema.Literals(["distribution", "correct", "order", "deltas"])
 export type RevealStep = typeof RevealStep.Type
 
 /** One player's outcome for a question, in the order the DO received answers. */
@@ -140,9 +140,17 @@ const TargetingStage = {
   teaser: QuestionTeaser,
   deadline: Schema.Number,
   deciding: Schema.Array(PlayerId), // connected players with a power-up left who haven't attacked or held yet
-  taken: Schema.Array(PlayerId), // already targeted this question; one effect per target
+  targeted: Schema.Array(PlayerId), // one entry per hit so far this question; a target can take several
   track: Schema.optional(RaceTrack), // race questions only
 }
+
+/** After targeting, before the question: who hit whom with what, for everyone to see. */
+const StrikeStage = Schema.TaggedStruct("Strike", {
+  teaser: QuestionTeaser,
+  deadline: Schema.Number,
+  attacks: Schema.Array(Attack),
+  track: Schema.optional(RaceTrack), // race questions only
+})
 
 /** The correct answer as revealed: an option index, or the number for closest number. */
 const RevealedAnswer = {
@@ -155,11 +163,12 @@ export const HostStage = Schema.Union([
   Schema.TaggedStruct("Vote", VoteStage),
   RoundEndStage,
   Schema.TaggedStruct("Targeting", TargetingStage),
+  StrikeStage,
   Schema.TaggedStruct("Answering", {
     question: PublicQuestion,
     deadline: Schema.Number,
     answered: Schema.Array(PlayerId),
-    hits: Schema.Array(Schema.Struct({ target: PlayerId, effect: PowerUp })), // the TV shows who is hit, not by whom
+    hits: Schema.Array(Schema.Struct({ target: PlayerId, effect: PowerUp })), // a target can appear more than once
     track: Schema.optional(RaceTrack), // race questions only
   }),
   Schema.TaggedStruct("Reveal", {
@@ -190,12 +199,13 @@ export const PlayerStage = Schema.Union([
   Schema.TaggedStruct("Vote", { ...VoteStage, canVeto: Schema.Boolean }),
   RoundEndStage,
   Schema.TaggedStruct("Targeting", TargetingStage),
+  StrikeStage,
   Schema.TaggedStruct("Answering", {
     question: PublicQuestion,
     deadline: Schema.Number,
     answer: Schema.optional(AnswerValue),
     pick: Schema.optional(AnswerValue), // not locked in yet; only while there is no answer
-    hit: Schema.optional(Hit),
+    hits: Schema.Array(Hit), // every power-up aimed at this player this question
   }),
   Schema.TaggedStruct("Reveal", {
     question: PublicQuestion,

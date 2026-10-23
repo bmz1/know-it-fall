@@ -1,9 +1,8 @@
 import { optionStyle } from "@/components/options"
-import { QuestionImage } from "@/components/QuestionImage"
 import { TimerBar } from "@/components/TimerBar"
 import { cn } from "@/lib/utils"
-import type { ClientMsg, Hit, PlayerStage, PlayerSummary } from "@kif/protocol"
-import { Lock } from "lucide-react"
+import type { ClientMsg, Hit, PlayerStage, PlayerSummary, PowerUp } from "@kif/protocol"
+import { Lock, Tv } from "lucide-react"
 import { useState } from "react"
 import { BombCover, bombedOptions } from "./effects/BombCover"
 import { Freeze } from "./effects/Freeze"
@@ -12,6 +11,16 @@ import { useCleared } from "./effects/useCleared"
 import { NumberInput } from "./NumberInput"
 
 type Answering = Extract<PlayerStage, { _tag: "Answering" }>
+
+/** Who hit me with each kind of power-up, e.g. "Alice & Bob". Each kind applies once however many sent it. */
+const attackers = (hits: readonly Hit[], players: readonly PlayerSummary[]) => {
+  const names = new Map<PowerUp, string[]>()
+  for (const h of hits) {
+    const name = players.find((p) => p.id === h.from)?.name ?? "Someone"
+    names.set(h.effect, [...(names.get(h.effect) ?? []), name])
+  }
+  return new Map([...names].map(([effect, list]) => [effect, list.join(" & ")]))
+}
 
 export const PlayAnswering = (props: {
   stage: Answering
@@ -37,15 +46,16 @@ const AnsweringScreen = ({
   offset: number
   send: (msg: ClientMsg) => void
 }) => {
-  const { question, answer, hit } = stage
+  const { question, answer, hits } = stage
   const chosen = answer?._tag === "Choice" ? answer.index : undefined
-  const from = hit ? (players.find((p) => p.id === hit.from)?.name ?? "Someone") : ""
+  const from = attackers(hits, players)
+  // Every hit lands when answering opens, so they all clear by the same time.
+  const clearBy = hits[0]?.clearBy ?? 0
+  const bomber = from.get("bomb")
   // Bombs on a choice question with 3+ options cover two options; otherwise the whole input.
   const bombSlots =
-    hit?.effect === "bomb" && question.options.length > 2
-      ? bombedOptions(`${question.id}:${me.id}`, question.options.length)
-      : []
-  const coverAll = hit?.effect === "bomb" && bombSlots.length === 0
+    bomber && question.options.length > 2 ? bombedOptions(`${question.id}:${me.id}`, question.options.length) : []
+  const coverAll = bomber !== undefined && bombSlots.length === 0
 
   return (
     <div className="flex flex-1 flex-col gap-4">
@@ -54,11 +64,16 @@ const AnsweringScreen = ({
         {question.category} · {question.index + 1}/{question.count}
       </p>
       <p className="text-lg font-semibold text-balance">{question.prompt}</p>
-      {question.image && <QuestionImage image={question.image} className="max-h-[30svh] w-full" />}
-      {hit?.effect === "bomb" && !answer && (
-        <p className="font-semibold text-orange-300">{from} bombed you! Tap the bombs to defuse them.</p>
+      {/* Pictures only show on the TV, so phones stay quick to answer on. */}
+      {question.image && (
+        <p className="flex items-center gap-2 font-semibold text-amber-400">
+          <Tv className="size-5" /> Look at the TV for the picture
+        </p>
       )}
-      <Bombable hit={hit} active={coverAll && !answer} offset={offset}>
+      {bomber && !answer && (
+        <p className="font-semibold text-orange-300">{bomber} bombed you! Tap the bombs to defuse them.</p>
+      )}
+      <Bombable clearBy={clearBy} active={coverAll && !answer} offset={offset}>
         {question.range ? (
           <NumberInput
             range={question.range}
@@ -72,38 +87,49 @@ const AnsweringScreen = ({
             stage={stage}
             chosen={chosen}
             bombSlots={answer ? [] : bombSlots}
+            clearBy={clearBy}
             offset={offset}
             send={send}
           />
         )}
       </Bombable>
-      {hit && !answer && <ScreenEffect hit={hit} from={from} offset={offset} />}
+      {/* Gloop first so the ice sits on top: break the ice, then wipe the goo. */}
+      {!answer && from.has("gloop") && <ScreenEffect effect="gloop" from={from.get("gloop")!} clearBy={clearBy} offset={offset} />}
+      {!answer && from.has("freeze") && <ScreenEffect effect="freeze" from={from.get("freeze")!} clearBy={clearBy} offset={offset} />}
     </div>
   )
 }
 
 /** Freeze and gloop cover the whole screen until cleared. */
-const ScreenEffect = ({ hit, from, offset }: { hit: Hit; from: string; offset: number }) => {
-  const [cleared, clear] = useCleared(hit.clearBy, offset)
+const ScreenEffect = ({
+  effect,
+  from,
+  clearBy,
+  offset,
+}: {
+  effect: "freeze" | "gloop"
+  from: string
+  clearBy: number
+  offset: number
+}) => {
+  const [cleared, clear] = useCleared(clearBy, offset)
   if (cleared) return null
-  if (hit.effect === "freeze") return <Freeze from={from} onCleared={clear} />
-  if (hit.effect === "gloop") return <Gloop from={from} onCleared={clear} />
-  return null
+  return effect === "freeze" ? <Freeze from={from} onCleared={clear} /> : <Gloop from={from} onCleared={clear} />
 }
 
 /** For T/F, closest number and 2-option MC, one bomb covers the whole input. */
 const Bombable = ({
-  hit,
+  clearBy,
   active,
   offset,
   children,
 }: {
-  hit: Hit | undefined
+  clearBy: number
   active: boolean
   offset: number
   children: React.ReactNode
 }) => {
-  const [cleared, clear] = useCleared(hit?.clearBy ?? 0, offset)
+  const [cleared, clear] = useCleared(clearBy, offset)
   return (
     <div className="relative flex flex-1 flex-col gap-3">
       {children}
@@ -114,21 +140,23 @@ const Bombable = ({
 
 /** First tap picks (still changeable, counts when time runs out); tapping the pick again locks it in. */
 const ChoiceButtons = ({
-  stage: { question, answer, pick, hit },
+  stage: { question, answer, pick },
   chosen,
   bombSlots,
+  clearBy,
   offset,
   send,
 }: {
   stage: Answering
   chosen: number | undefined
   bombSlots: number[]
+  clearBy: number
   offset: number
   send: (msg: ClientMsg) => void
 }) => {
   const [defused, setDefused] = useState<number[]>([])
   const [picked, setPicked] = useState(pick?._tag === "Choice" ? pick.index : undefined)
-  const [expired] = useCleared(hit?.clearBy ?? 0, offset)
+  const [expired] = useCleared(clearBy, offset)
   const bombed = (i: number) => bombSlots.includes(i) && !defused.includes(i) && !expired
 
   const tap = (index: number) => {

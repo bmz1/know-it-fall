@@ -24,6 +24,8 @@ export type Phase =
       forcedBy: PlayerId | null
     }
   | { _tag: "Targeting"; round: Round; q: number; deadline: number }
+  /** Who hit whom, shown before the question opens; only when someone attacked. */
+  | { _tag: "Strike"; round: Round; q: number; deadline: number }
   | { _tag: "Answering"; round: Round; q: number; openedAt: number; deadline: number }
   | { _tag: "Reveal"; round: Round; q: number; step: RevealStep; deadline: number }
   /** No deadline: waits until every player is ready, or the VIP skips the wait. */

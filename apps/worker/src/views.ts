@@ -133,18 +133,33 @@ const roundEnd = (state: RoomState) => {
   return { ...recap, race }
 }
 
-const targeting = (state: RoomState) => {
+const teaser = (state: RoomState) => {
   const { phase, game } = state
   const q = currentQuestion(state)
-  if (phase._tag !== "Targeting" || !game || !q) return undefined
+  if (!("q" in phase) || !game || !q) return undefined
+  return { kind: q.kind, category: game.category.name, index: phase.q, count: game.questions.length }
+}
+
+const targeting = (state: RoomState) => {
+  const { phase, game } = state
+  const t = teaser(state)
+  if (phase._tag !== "Targeting" || !game || !t) return undefined
   return {
     _tag: "Targeting" as const,
-    teaser: { kind: q.kind, category: game.category.name, index: phase.q, count: game.questions.length },
+    teaser: t,
     deadline: phase.deadline,
     deciding: deciding(state),
-    taken: game.attacks.map((a) => a.target),
+    targeted: game.attacks.map((a) => a.target),
     ...raceTrack(state),
   }
+}
+
+/** The same for the TV and every phone: nothing about who hit whom is secret any more. */
+const strike = (state: RoomState) => {
+  const { phase, game } = state
+  const t = teaser(state)
+  if (phase._tag !== "Strike" || !game || !t) return undefined
+  return { _tag: "Strike" as const, teaser: t, deadline: phase.deadline, attacks: game.attacks, ...raceTrack(state) }
 }
 
 const lobby = (state: RoomState, countdownDeadline: number | null) => ({
@@ -165,6 +180,8 @@ const hostStage = (state: RoomState): HostStage => {
       return roundEnd(state)!
     case "Targeting":
       return targeting(state) ?? results(state)
+    case "Strike":
+      return strike(state) ?? results(state)
     case "Answering":
       if (!question || !game) break
       return {
@@ -226,6 +243,8 @@ const playerStage = (state: RoomState, id: PlayerId): PlayerStage => {
       return roundEnd(state)!
     case "Targeting":
       return targeting(state) ?? results(state)
+    case "Strike":
+      return strike(state) ?? results(state)
     case "Run": {
       if (!question || !game?.race) break
       const mine = game.results.find((r) => r.playerId === id)
@@ -244,14 +263,14 @@ const playerStage = (state: RoomState, id: PlayerId): PlayerStage => {
     }
     case "Answering": {
       if (!question || !game) break
-      const attack = game.attacks.find((a) => a.target === id)
+      const clearBy = phase.openedAt + EFFECT_MS
       return {
         _tag: "Answering",
         question,
         deadline: phase.deadline,
         ...(answer ? { answer } : {}),
         ...(!answer && game.picks[id] ? { pick: game.picks[id].value } : {}),
-        ...(attack ? { hit: { effect: attack.effect, from: attack.from, clearBy: phase.openedAt + EFFECT_MS } } : {}),
+        hits: game.attacks.filter((a) => a.target === id).map((a) => ({ effect: a.effect, from: a.from, clearBy })),
       }
     }
     case "Reveal": {
