@@ -3,7 +3,7 @@ import { OPTION_STYLES } from "@/components/options"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { ROOM_CODE_ALPHABET } from "@kif/protocol"
-import { Loader2, Pencil, Tv } from "lucide-react"
+import { Bomb, Circle, Diamond, Loader2, Pencil, Smartphone, Square, Triangle, Tv, type LucideIcon } from "lucide-react"
 import { useState } from "react"
 
 type JoinStatus = "idle" | "checking" | "missing" | "offline"
@@ -22,7 +22,8 @@ const codeFromPaste = (text: string) => text.toUpperCase().match(/\b[A-HJ-NP-Z]{
 export const Home = () => {
   const { data: session } = useSession()
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-sm flex-col px-4 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] md:max-w-4xl md:justify-center">
+    <main className="relative isolate mx-auto flex min-h-svh w-full max-w-sm flex-col px-4 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] md:max-w-4xl md:justify-center">
+      <Backdrop />
       <div className="md:grid md:grid-cols-2 md:items-center md:gap-16">
         <div className="flex flex-col">
           <Brand />
@@ -30,6 +31,7 @@ export const Home = () => {
         </div>
         <HostPanel signedIn={!!session} />
       </div>
+      <HowItWorks />
       <footer className="mt-auto flex flex-col items-center gap-1 pt-10 text-sm text-muted-foreground md:mt-12">
         <p className="md:hidden">
           Hosting on the TV?{" "}
@@ -67,7 +69,49 @@ const Brand = () => (
       ))}
     </div>
     <h1 className="text-4xl font-black tracking-tight md:text-5xl">Know-It-Fall</h1>
+    <p className="text-center text-balance text-muted-foreground md:text-left md:text-lg">
+      The party quiz where you sabotage your friends.
+    </p>
   </header>
+)
+
+/** The four answer shapes, huge and faint behind everything: the game's look without competing with the form. */
+const BACKDROP: readonly { icon: LucideIcon; className: string }[] = [
+  { icon: Triangle, className: "-top-16 -left-20 size-72 -rotate-12 text-rose-600" },
+  { icon: Diamond, className: "top-1/3 -right-24 size-64 rotate-12 text-sky-600" },
+  { icon: Circle, className: "-bottom-20 -left-16 size-60 text-amber-500" },
+  { icon: Square, className: "-right-10 -bottom-24 size-56 rotate-6 text-emerald-600" },
+]
+
+const Backdrop = () => (
+  <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+    {BACKDROP.map(({ icon: Icon, className }, i) => (
+      <Icon key={i} className={cn("absolute fill-current opacity-[0.07]", className)} strokeWidth={0} />
+    ))}
+  </div>
+)
+
+/** Three lines for whoever has never played: who hosts, who plays, and the twist. */
+const STEPS: readonly { icon: LucideIcon; bg: string; title: string; body: string }[] = [
+  { icon: Tv, bg: "bg-sky-600", title: "A TV hosts", body: "Questions show on the big screen." },
+  { icon: Smartphone, bg: "bg-emerald-600", title: "Phones play", body: "Everyone answers on their own phone." },
+  { icon: Bomb, bg: "bg-rose-600", title: "Sabotage", body: "Freeze, gloop and bomb your rivals." },
+]
+
+const HowItWorks = () => (
+  <section aria-label="How it works" className="mt-12 grid gap-3 md:mt-16 md:grid-cols-3 md:gap-6">
+    {STEPS.map(({ icon: Icon, bg, title, body }) => (
+      <div key={title} className="flex items-center gap-3 rounded-2xl bg-card/60 p-3 backdrop-blur-sm">
+        <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl text-white", bg)}>
+          <Icon className="size-6" />
+        </span>
+        <div className="min-w-0">
+          <p className="font-bold">{title}</p>
+          <p className="text-sm text-muted-foreground">{body}</p>
+        </div>
+      </div>
+    ))}
+  </section>
 )
 
 const JoinForm = () => {
@@ -159,7 +203,7 @@ const JoinForm = () => {
           className="absolute inset-0 size-full cursor-text opacity-0"
         />
       </div>
-      <p id="join-status" role="alert" className="min-h-5 text-sm">
+      <p id="join-status" role="alert" className="text-sm empty:hidden">
         {status === "missing" ? (
           <span className="text-destructive">No game with code {code}. Check the TV.</span>
         ) : status === "offline" ? (
@@ -192,14 +236,14 @@ const JoinForm = () => {
 
 /** Desktop and TV only: phones get the footer links instead, so hosting never competes with joining. */
 const HostPanel = ({ signedIn }: { signedIn: boolean }) => (
-  <section className="hidden flex-col gap-4 rounded-2xl border bg-card p-8 md:flex">
+  <section className="hidden flex-col gap-4 rounded-2xl border bg-card/80 p-8 backdrop-blur-sm md:flex">
     <div>
       <h2 className="text-2xl font-bold">Hosting on a TV or laptop?</h2>
       <p className="text-muted-foreground">Open a room on this screen. Friends join on their phones.</p>
     </div>
-    <Button asChild className="h-12 text-base font-bold">
+    <Button asChild className="h-14 bg-amber-400 text-lg font-bold text-black hover:bg-amber-300">
       <a href="/host/new">
-        <Tv /> {signedIn ? "Host a game" : "Sign in to host"}
+        <Tv className="size-5" /> {signedIn ? "Host a game" : "Sign in to host"}
       </a>
     </Button>
     <Button asChild variant="ghost" className="h-11 self-start">
