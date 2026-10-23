@@ -52,7 +52,7 @@ Three category rounds of 6 questions, then a race finale; the leader is everyone
 
 1. **Targeting (8s).** Players with power-ups left pick one and a target, or skip this question. A player uses at most one power-up per question, and a target can take several, even two of the same kind. The phone explains each power-up (what it does) before you tap a target, and the TV shows a legend and how often each player has been hit so far. The TV and phones show only the category, question number and kind, not the question. Nobody can target themselves. Ends early once every connected holder has attacked or skipped; skipped entirely when no connected player has one left.
 2. **Strike (5s, only when someone attacked).** The TV and every phone show who hit whom with what. A hit phone says what is coming and how to clear it; the others see their own attack and everyone else's.
-3. **Answering (10s, every question type).** Effects hit when answering opens; several of the same kind count once. A first tap picks an option (orange ring) and can be changed; tapping the pick again locks it in (white ring, final). Closest number syncs the guess as a pick and has a Lock in button. A pick nobody locked in counts at the deadline, ranked after every locked-in answer. Ends early once every connected player has locked in.
+3. **Answering (10s, every question type).** Effects hit when answering opens; several of the same kind count once. One tap answers (white ring and check); tapping another option changes it, until time's up. Closest number sends the guess once it stops moving (or on Send) and can change too. When an effect clears, by the player or by running out, taps on the answers are ignored for 0.6s behind a "Cleared!" flash, so a tap aimed at the ice, goo or bomb can't land on an answer; goo clears when the finger lifts, not mid-swipe. Once every connected player has answered, the question closes 2s after the last change (never later than its 10s).
 4. **Reveal (\~14s on TV).** Answer distribution → correct answer → answer order → score deltas. Scores on screen only change at the deltas step.
 5. Each phone shows its own result once the TV shows the correct answer: correct or not, rank, points (closest number: the answer, your guess, how far off, your rank).
 
@@ -67,7 +67,7 @@ Three category rounds of 6 questions, then a race finale; the leader is everyone
 | Closest number, by distance rank 1st → 5th | 1000 / 700 / 500 / 300 / 100 |
 | Closest number, exact hit | +500 |
 
-Answer order uses the time the Durable Object receives the locked-in answer; picks that only count at the deadline come after, in the order they were last changed. Closest-number ties are broken by that order.
+Answer order uses the time the Durable Object receives each player's last change, so switching late costs rank; sending the same answer again changes nothing. Closest-number ties are broken by that order.
 
 ### Power-ups
 

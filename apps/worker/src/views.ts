@@ -269,7 +269,6 @@ const playerStage = (state: RoomState, id: PlayerId): PlayerStage => {
         question,
         deadline: phase.deadline,
         ...(answer ? { answer } : {}),
-        ...(!answer && game.picks[id] ? { pick: game.picks[id].value } : {}),
         hits: game.attacks.filter((a) => a.target === id).map((a) => ({ effect: a.effect, from: a.from, clearBy })),
       }
     }

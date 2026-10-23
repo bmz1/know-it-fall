@@ -1,60 +1,52 @@
 import { formatNumber } from "@/components/format"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Lock } from "lucide-react"
+import { Check } from "lucide-react"
 import { useEffect, useState } from "react"
 
-const PICK_DEBOUNCE_MS = 300
+/** How long the guess has to sit still before it is sent on its own. */
+const SEND_DEBOUNCE_MS = 500
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
 
+/**
+ * Closest number: the guess is sent once the player stops moving it, and can
+ * change until time's up. "Send" sends it straight away, which only matters
+ * for breaking ties.
+ */
 export const NumberInput = ({
   range,
-  locked,
-  picked,
-  onPick,
-  onSubmit,
+  sent,
+  onAnswer,
 }: {
   range: { min: number; max: number; unit?: string | undefined }
-  locked: number | undefined
-  /** The guess the server holds for this player, which counts at the deadline unless locked in. */
-  picked: number | undefined
-  onPick: (value: number) => void
-  onSubmit: (value: number) => void
+  /** The guess the server holds for this player, if any. */
+  sent: number | undefined
+  onAnswer: (value: number) => void
 }) => {
   const { min, max, unit } = range
-  const [text, setText] = useState(String(picked ?? Math.round((min + max) / 2)))
+  const [text, setText] = useState(String(sent ?? Math.round((min + max) / 2)))
   const [touched, setTouched] = useState(false)
   const value = Number(text)
   const valid = text.trim() !== "" && Number.isInteger(value) && value >= min && value <= max
+  const isSent = valid && value === sent
   const edit = (next: string) => {
     setText(next)
     setTouched(true)
   }
 
-  // Keep the server's pick in step with the input once the player has moved it, so it counts if time runs out.
   useEffect(() => {
-    if (!touched || !valid || locked !== undefined || value === picked) return
-    const timer = setTimeout(() => onPick(value), PICK_DEBOUNCE_MS)
+    if (!touched || !valid || value === sent) return
+    const timer = setTimeout(() => onAnswer(value), SEND_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [touched, valid, locked, value, picked, onPick])
-
-  if (locked !== undefined) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl bg-card p-6 text-center">
-        <Lock className="size-8 text-emerald-400" />
-        <p className="text-5xl font-black tabular-nums">{formatNumber(locked, unit)}</p>
-        <p className="text-muted-foreground">Locked in. Watch the TV!</p>
-      </div>
-    )
-  }
+  }, [touched, valid, value, sent, onAnswer])
 
   return (
     <form
       className="flex flex-1 flex-col justify-center gap-5"
       onSubmit={(e) => {
         e.preventDefault()
-        if (valid) onSubmit(value)
+        if (valid && !isSent) onAnswer(value)
       }}
     >
       <Input
@@ -83,10 +75,18 @@ export const NumberInput = ({
         <span>{formatNumber(min)}</span>
         <span>{formatNumber(max, unit)}</span>
       </div>
-      <Button type="submit" size="lg" className="h-16 text-2xl" disabled={!valid}>
-        Lock in
+      <Button type="submit" size="lg" variant={isSent ? "outline" : "default"} className="h-16 text-2xl" disabled={!valid}>
+        {isSent ? (
+          <>
+            <Check className="size-6" /> Sent
+          </>
+        ) : (
+          "Send"
+        )}
       </Button>
-      <p className="text-center text-sm text-muted-foreground">Not locked in when time runs out? Your last guess counts.</p>
+      <p className="text-center text-sm text-muted-foreground">
+        {sent === undefined ? "Your guess sends itself when you stop moving it." : "You can change it until time's up."}
+      </p>
     </form>
   )
 }

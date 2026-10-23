@@ -9,6 +9,8 @@ export const Gloop = ({ from, onCleared }: { from: string; onCleared: () => void
   const canvas = useRef<HTMLCanvasElement>(null)
   const last = useRef<{ x: number; y: number } | null>(null)
   const strokes = useRef(0)
+  // Wiped enough; it clears when the finger lifts, so the rest of the swipe can't land on an answer.
+  const wiped = useRef(false)
 
   useEffect(() => {
     const c = canvas.current
@@ -58,7 +60,7 @@ export const Gloop = ({ from, onCleared }: { from: string; onCleared: () => void
     ctx.lineTo(x, y)
     ctx.stroke()
     last.current = { x, y }
-    if (++strokes.current % 8 === 0 && remaining() < DONE_BELOW) onCleared()
+    if (++strokes.current % 8 === 0 && remaining() < DONE_BELOW) wiped.current = true
   }
 
   return (
@@ -71,7 +73,14 @@ export const Gloop = ({ from, onCleared }: { from: string; onCleared: () => void
         wipe(e.clientX, e.clientY)
       }}
       onPointerMove={(e) => e.buttons > 0 && wipe(e.clientX, e.clientY)}
-      onPointerUp={() => (last.current = null)}
+      onPointerUp={() => {
+        last.current = null
+        if (wiped.current) onCleared()
+      }}
+      onPointerCancel={() => {
+        last.current = null
+        if (wiped.current) onCleared()
+      }}
     />
   )
 }

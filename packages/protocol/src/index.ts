@@ -33,8 +33,7 @@ export const ClientMsg = Schema.Union([
   Schema.TaggedStruct("Hold", {}), // keep this round's power-ups for a later question
   Schema.TaggedStruct("NextRound", {}), // between rounds: ready to go on
   Schema.TaggedStruct("SkipWait", {}), // VIP only: go on without whoever isn't ready
-  Schema.TaggedStruct("Pick", { questionId: Schema.String, value: AnswerValue }), // changeable; counts at the deadline
-  Schema.TaggedStruct("Answer", { questionId: Schema.String, value: AnswerValue }), // final
+  Schema.TaggedStruct("Answer", { questionId: Schema.String, value: AnswerValue }), // changeable until the deadline
   Schema.TaggedStruct("Ping", { clientTime: Schema.Number }),
 ])
 export type ClientMsg = typeof ClientMsg.Type
@@ -204,7 +203,6 @@ export const PlayerStage = Schema.Union([
     question: PublicQuestion,
     deadline: Schema.Number,
     answer: Schema.optional(AnswerValue),
-    pick: Schema.optional(AnswerValue), // not locked in yet; only while there is no answer
     hits: Schema.Array(Hit), // every power-up aimed at this player this question
   }),
   Schema.TaggedStruct("Reveal", {

@@ -36,7 +36,7 @@ export type Phase =
 
 export interface Answer {
   value: AnswerValue
-  /** When the DO received it; decides answer order. */
+  /** When the DO received it, or the latest change to it; decides answer order. */
   at: number
 }
 
@@ -63,8 +63,6 @@ export interface GameState {
   holding: PlayerId[]
   /** Answers to the current question. */
   answers: Record<PlayerId, Answer>
-  /** Picks not locked in yet; each counts as an answer at the deadline unless its player locks one in. */
-  picks: Record<PlayerId, Answer>
   /** Scored outcome of the current question, set when its reveal starts. */
   results: AnswerResult[]
   scores: Record<PlayerId, number>

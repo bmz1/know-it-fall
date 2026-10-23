@@ -22,7 +22,6 @@ import { scoreChoice, scoreNumber } from "./scoring.js"
 import {
   connectedPlayers,
   reject,
-  type Answer,
   type CategoryRound,
   type GameState,
   type Phase,
@@ -41,6 +40,8 @@ export const STRIKE_MS = 5_000
 export const EFFECT_MS = 6_000
 /** Every question, closest number and race included. */
 export const ANSWER_MS = 10_000
+/** Once everyone has answered, the question closes this long after the last change. */
+export const SETTLE_MS = 2_000
 export const RUN_MS = 5_000
 
 type Random = () => number
@@ -98,7 +99,7 @@ export const deciding = (state: RoomState): PlayerId[] => {
 /** Each question starts with targeting, unless nobody connected holds a power-up. */
 const openQuestion = (state: RoomState, round: Round, q: number, now: number): RoomState => {
   if (!state.game?.questions[q]) return { ...state, phase: { _tag: "Results" } }
-  const reset = withGame(state, () => ({ answers: {}, picks: {}, results: [], attacks: [], holding: [] }))
+  const reset = withGame(state, () => ({ answers: {}, results: [], attacks: [], holding: [] }))
   const targeting: RoomState = { ...reset, phase: { _tag: "Targeting", round, q, deadline: now + TARGETING_MS } }
   return deciding(targeting).length > 0 ? targeting : openAnswering(targeting, now)
 }
@@ -200,7 +201,6 @@ export const startGame = (state: RoomState, set: GameSet, now: number, random: R
     category: { id: "", name: "" },
     questions: [],
     answers: {},
-    picks: {},
     results: [],
     scores: Object.fromEntries(state.players.map((p) => [p.id, 0])),
   }
@@ -379,23 +379,8 @@ const finishGame = (state: RoomState): RoomState => {
   return { ...expirePowerUps(decided), phase: { _tag: "Results" } }
 }
 
-/**
- * Picks nobody locked in count as answers at the deadline, after every
- * locked-in answer and in the order they were last changed.
- */
-const lockPicks = (state: RoomState): RoomState => {
-  const { phase, game } = state
-  if (phase._tag !== "Answering" || !game) return state
-  const late = (Object.entries(game.picks) as [PlayerId, Answer][])
-    .filter(([id]) => !game.answers[id])
-    .sort(([, a], [, b]) => a.at - b.at)
-    .map(([id, { value }]) => [id, { value, at: phase.deadline }] as const)
-  return withGame(state, (g) => ({ answers: { ...g.answers, ...Object.fromEntries(late) }, picks: {} }))
-}
-
 /** Score the question and start walking the reveal. */
-const reveal = (unlocked: RoomState, now: number): RoomState => {
-  const state = lockPicks(unlocked)
+const reveal = (state: RoomState, now: number): RoomState => {
   const { phase, game } = state
   if (phase._tag === "Answering" && phase.round === "race") return runRace(state, now)
   const question = currentQuestion(state)
@@ -421,8 +406,17 @@ const closeIfAllActed = (state: RoomState, now: number, random: Random): RoomSta
       return phase.winner === null && connected.every((p) => game.votes[p.id]) ? decideVote(state, now, random) : state
     case "Targeting":
       return deciding(state).length === 0 ? endTargeting(state, now) : state
-    case "Answering":
-      return connected.every((p) => game.answers[p.id]) ? reveal(state, now) : state
+    case "Answering": {
+      // Answers can change until the deadline, so everyone having answered only
+      // brings it forward: to SETTLE_MS after the last change.
+      const original = phase.openedAt + ANSWER_MS
+      const lastChange = Math.max(0, ...Object.values(game.answers).map((a) => a.at))
+      const deadline = connected.every((p) => game.answers[p.id])
+        ? Math.min(original, lastChange + SETTLE_MS)
+        : original
+      if (deadline <= now) return reveal(state, now)
+      return deadline === phase.deadline ? state : { ...state, phase: { ...phase, deadline } }
+    }
     default:
       return state
   }
@@ -452,26 +446,16 @@ const checkAnswer = (
     return reject("This question is closed")
   }
   if (!isPlayer(state, id)) return reject("You are not in this game")
-  if (game.answers[id]) return reject("Your answer is locked in")
   if (now > phase.deadline) return reject("Too late!")
   if (!validAnswer(question, value)) return reject("That is not a valid answer")
   return Effect.void
 }
 
-/** A tentative answer: it can change until the deadline, and counts then if nothing was locked in. */
-export const submitPick = (
-  state: RoomState,
-  id: PlayerId,
-  questionId: string,
-  value: AnswerValue,
-  now: number,
-): Effect.Effect<RoomState, Rejection> =>
-  Effect.as(
-    checkAnswer(state, id, questionId, value, now),
-    withGame(state, (g) => ({ picks: { ...g.picks, [id]: { value, at: now } } })),
-  )
-
-/** A locked-in answer: final, and its arrival decides answer order. */
+/**
+ * An answer, or a change of answer: it can change until the deadline, and the
+ * time of the last change decides answer order. Sending the same answer again
+ * changes nothing.
+ */
 export const submitAnswer = (
   state: RoomState,
   id: PlayerId,
@@ -481,6 +465,8 @@ export const submitAnswer = (
   random: Random,
 ): Effect.Effect<RoomState, Rejection> =>
   Effect.map(checkAnswer(state, id, questionId, value, now), () => {
+    const current = state.game?.answers[id]?.value
+    if (current && JSON.stringify(current) === JSON.stringify(value)) return state
     const answered = withGame(state, (g) => ({ answers: { ...g.answers, [id]: { value, at: now } } }))
     return closeIfAllActed(answered, now, random)
   })
