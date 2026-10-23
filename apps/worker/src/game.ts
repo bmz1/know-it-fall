@@ -40,8 +40,6 @@ export const STRIKE_MS = 5_000
 export const EFFECT_MS = 6_000
 /** Every question, closest number and race included. */
 export const ANSWER_MS = 10_000
-/** Once everyone has answered, the question closes this long after the last change. */
-export const SETTLE_MS = 2_000
 export const RUN_MS = 5_000
 
 type Random = () => number
@@ -406,17 +404,8 @@ const closeIfAllActed = (state: RoomState, now: number, random: Random): RoomSta
       return phase.winner === null && connected.every((p) => game.votes[p.id]) ? decideVote(state, now, random) : state
     case "Targeting":
       return deciding(state).length === 0 ? endTargeting(state, now) : state
-    case "Answering": {
-      // Answers can change until the deadline, so everyone having answered only
-      // brings it forward: to SETTLE_MS after the last change.
-      const original = phase.openedAt + ANSWER_MS
-      const lastChange = Math.max(0, ...Object.values(game.answers).map((a) => a.at))
-      const deadline = connected.every((p) => game.answers[p.id])
-        ? Math.min(original, lastChange + SETTLE_MS)
-        : original
-      if (deadline <= now) return reveal(state, now)
-      return deadline === phase.deadline ? state : { ...state, phase: { ...phase, deadline } }
-    }
+    case "Answering":
+      return connected.every((p) => game.answers[p.id]) ? reveal(state, now) : state
     default:
       return state
   }
@@ -446,15 +435,16 @@ const checkAnswer = (
     return reject("This question is closed")
   }
   if (!isPlayer(state, id)) return reject("You are not in this game")
+  const current = game.answers[id]?.value
+  if (current && JSON.stringify(current) !== JSON.stringify(value)) return reject("Your answer is in")
   if (now > phase.deadline) return reject("Too late!")
   if (!validAnswer(question, value)) return reject("That is not a valid answer")
   return Effect.void
 }
 
 /**
- * An answer, or a change of answer: it can change until the deadline, and the
- * time of the last change decides answer order. Sending the same answer again
- * changes nothing.
+ * An answer: final once sent, and its arrival decides answer order. Sending
+ * the same answer again (a retry) changes nothing; a different one is refused.
  */
 export const submitAnswer = (
   state: RoomState,
@@ -466,7 +456,7 @@ export const submitAnswer = (
 ): Effect.Effect<RoomState, Rejection> =>
   Effect.map(checkAnswer(state, id, questionId, value, now), () => {
     const current = state.game?.answers[id]?.value
-    if (current && JSON.stringify(current) === JSON.stringify(value)) return state
+    if (current) return state
     const answered = withGame(state, (g) => ({ answers: { ...g.answers, [id]: { value, at: now } } }))
     return closeIfAllActed(answered, now, random)
   })

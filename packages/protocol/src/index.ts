@@ -33,7 +33,7 @@ export const ClientMsg = Schema.Union([
   Schema.TaggedStruct("Hold", {}), // keep this round's power-ups for a later question
   Schema.TaggedStruct("NextRound", {}), // between rounds: ready to go on
   Schema.TaggedStruct("SkipWait", {}), // VIP only: go on without whoever isn't ready
-  Schema.TaggedStruct("Answer", { questionId: Schema.String, value: AnswerValue }), // changeable until the deadline
+  Schema.TaggedStruct("Answer", { questionId: Schema.String, value: AnswerValue }), // final once sent
   Schema.TaggedStruct("Ping", { clientTime: Schema.Number }),
 ])
 export type ClientMsg = typeof ClientMsg.Type

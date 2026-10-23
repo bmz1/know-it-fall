@@ -36,7 +36,7 @@ export type Phase =
 
 export interface Answer {
   value: AnswerValue
-  /** When the DO received it, or the latest change to it; decides answer order. */
+  /** When the DO received it; decides answer order. */
   at: number
 }
 

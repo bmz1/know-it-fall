@@ -18,7 +18,6 @@ import {
   submitTarget,
   submitVeto,
   submitVote,
-  SETTLE_MS,
   STRIKE_MS,
   TARGETING_MS,
   tick,
@@ -452,7 +451,7 @@ describe("race finale", () => {
     s = raceAnswer(s, 1, 0, 2) // wrong
     s = raceAnswer(s, 3, 1, 3)
     s = raceAnswer(s, 2, 1, 4)
-    s = advance(raceAnswer(s, 4, 1, 5)) // 4th correct: stays
+    s = raceAnswer(s, 4, 1, 5) // 4th correct: stays
     expect(s.phase).toMatchObject({ _tag: "Run", q: 0, deadline: at(s) })
     expect(at(s)).toBeGreaterThan(0)
     expect(s.game?.race?.moved).toEqual({ [id(5)]: 3, [id(3)]: 2, [id(2)]: 1 })
@@ -466,7 +465,7 @@ describe("race finale", () => {
     s = { ...s, game: { ...s.game!, race: { ...s.game!.race!, positions: { [id(1)]: 13, [id(2)]: 14, [id(3)]: 2 } } } }
     s = raceAnswer(s, 2, 0, 1) // wrong
     s = raceAnswer(s, 1, 1, 2) // 13 + 3 = 16
-    s = advance(raceAnswer(s, 3, 1, 3))
+    s = raceAnswer(s, 3, 1, 3)
     expect(s.game?.race?.winner).toBe(id(1))
     expect(hostView(s).stage).toMatchObject({ _tag: "Run", winner: id(1) })
     s = advance(s)
@@ -477,7 +476,7 @@ describe("race finale", () => {
     t = { ...t, game: { ...t.game!, race: { ...t.game!.race!, positions: { [id(1)]: 14, [id(2)]: 14, [id(3)]: 0 } } } }
     t = raceAnswer(t, 2, 1, 1) // first correct: +3 → 17
     t = raceAnswer(t, 1, 1, 2) // second: +2 → 16, also across
-    t = advance(raceAnswer(t, 3, 0, 3))
+    t = raceAnswer(t, 3, 0, 3)
     expect(t.game?.race?.winner).toBe(id(2))
   })
 
@@ -515,53 +514,23 @@ describe("question loop", () => {
     expect(rejected(submitAnswer(s, id(1), qid, choice(0), at(s) + 1, zero))).toBe(true)
   })
 
-  it("lets an answer change until the deadline; the last change decides answer order", () => {
+  it("keeps the first answer: a retry of it is fine, a different one is refused", () => {
     let s = started(3)
     const t0 = opened(s)
+    const qid = question(s).id
     s = answer(s, 1, choice(2), t0 + 1)
-    s = answer(s, 2, choice(2), t0 + 2)
-    s = answer(answer(s, 1, choice(0), t0 + 3000), 1, choice(2), t0 + 3500) // changed, then back
-    expect(hostView(s).stage).toMatchObject({ answered: [id(1), id(2)] })
+    expect(rejected(submitAnswer(s, id(1), qid, choice(0), t0 + 50, zero))).toBe(true)
+    expect(run(submitAnswer(s, id(1), qid, choice(2), t0 + 60, zero))).toBe(s) // a retry changes nothing
     expect(playerView(s, id(1)).stage).toMatchObject({ _tag: "Answering", answer: choice(2) })
-    s = answer(s, 2, choice(2), t0 + 3600) // the same answer again changes nothing
-    s = answer(s, 3, choice(2), t0 + 4000)
-    s = advance(s)
-    expect(s.game?.results.map((r) => [r.playerId, r.rank])).toEqual([
-      [id(2), 1],
-      [id(1), 2],
-      [id(3), 3],
-    ])
+    expect(hostView(s).stage).toMatchObject({ answered: [id(1)] })
   })
 
-  it("closes SETTLE_MS after the last change once every connected player has answered", () => {
-    let s = started(3)
-    const t0 = opened(s)
-    s = answer(answer(s, 1, choice(0), t0 + 1000), 2, choice(1), t0 + 2000)
-    expect(at(s)).toBe(t0 + ANSWER_MS)
-    s = answer(s, 3, choice(2), t0 + 3000)
-    expect(s.phase).toMatchObject({ _tag: "Answering", deadline: t0 + 3000 + SETTLE_MS })
-    s = answer(s, 1, choice(3), t0 + 4000) // a change restarts the wait
-    expect(at(s)).toBe(t0 + 4000 + SETTLE_MS)
-    expect(tick(s, t0 + 4000 + SETTLE_MS, zero).phase).toMatchObject({ _tag: "Reveal", step: "distribution" })
-    // Never later than the question's own deadline.
-    s = answer(s, 2, choice(3), t0 + 5500)
-    expect(at(s)).toBe(t0 + 7500)
-    s = answer(s, 3, choice(0), t0 + 7000)
-    s = answer(s, 1, choice(0), t0 + 8500)
-    expect(at(s)).toBe(t0 + ANSWER_MS)
-  })
-
-  it("counts a drop: the rest answered long ago closes at once, otherwise it waits the full time", () => {
-    let s = started(3)
-    const t0 = opened(s)
-    s = answer(answer(s, 1, choice(0), t0 + 1), 2, choice(0), t0 + 2)
-    s = setPresence(s, id(3), false, t0 + 5000, zero)
+  it("closes as soon as every connected player has answered, and a drop can close it", () => {
+    let s = answer(answer(started(3), 1, choice(0)), 2, choice(0))
+    expect(s.phase._tag).toBe("Answering")
+    s = setPresence(s, id(3), false, opened(s) + 500, zero)
     expect(s.phase).toMatchObject({ _tag: "Reveal", step: "distribution" })
-    let t = answer(answer(started(3), 1, choice(0), t0 + 1), 2, choice(0), t0 + 2)
-    t = setPresence(t, id(3), false, t0 + 500, zero)
-    expect(t.phase).toMatchObject({ _tag: "Answering", deadline: t0 + 2 + SETTLE_MS })
-    t = setPresence(t, id(3), true, t0 + 600, zero) // back without an answer
-    expect(at(t)).toBe(t0 + ANSWER_MS)
+    expect(answer(answer(answer(started(3), 1, choice(0)), 2, choice(0)), 3, choice(1)).phase._tag).toBe("Reveal")
   })
 
   it("walks the reveal steps, then opens the next question", () => {
@@ -589,7 +558,7 @@ describe("question loop", () => {
     expect(rejected(submitAnswer(s, id(1), question(s).id, guess(101), opened(s) + 1, zero))).toBe(true)
     expect(rejected(submitAnswer(s, id(1), question(s).id, guess(2.5), opened(s) + 1, zero))).toBe(true)
     expect(rejected(submitAnswer(s, id(1), question(s).id, choice(0), opened(s) + 1, zero))).toBe(true)
-    s = advance(answer(answer(s, 1, guess(50)), 2, guess(10)))
+    s = answer(answer(s, 1, guess(50)), 2, guess(10))
     expect(s.game?.results.map((r) => r.points)).toEqual([1500, 700])
   })
 
@@ -622,7 +591,7 @@ describe("views", () => {
 
   it("shows a phone its result only from the 'correct' step, and points only at 'deltas'", () => {
     let s = answer(started(2), 1, choice(2))
-    s = advance(answer(s, 2, choice(0)))
+    s = answer(s, 2, choice(0))
     const mine = () => playerView(s, id(1)).stage as Extract<PlayerStage, { _tag: "Reveal" }>
     const score = () => hostView(s).players[0]!.score
 
@@ -638,7 +607,7 @@ describe("views", () => {
 
   it("gives the TV the distribution, and the answer for closest number", () => {
     let s = started(3)
-    s = advance(answer(answer(answer(s, 1, choice(0)), 2, choice(0)), 3, choice(1)))
+    s = answer(answer(answer(s, 1, choice(0)), 2, choice(0)), 3, choice(1))
     expect(hostView(s).stage).toMatchObject({ _tag: "Reveal", distribution: [2, 1, 0, 0], correctIndex: 2 })
     s = finishReveal(s)
     for (let q = 1; q < 5; q++) s = finishReveal(advance(s))

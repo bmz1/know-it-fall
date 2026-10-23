@@ -64,11 +64,6 @@ const AnsweringScreen = ({
 }) => {
   const { question, answer, hits } = stage
   const [shielded, shield] = useShield()
-  // Stable, so the number input's send-when-still timer isn't restarted by every view update.
-  const sendGuess = useCallback(
-    (value: number) => send({ _tag: "Answer", questionId: question.id, value: { _tag: "Guess", value } }),
-    [send, question.id],
-  )
   const from = attackers(hits, players)
   // Every hit lands when answering opens, so they all clear by the same time.
   const clearBy = hits[0]?.clearBy ?? 0
@@ -104,7 +99,7 @@ const AnsweringScreen = ({
           <NumberInput
             range={question.range}
             sent={answer?._tag === "Guess" ? answer.value : undefined}
-            onAnswer={sendGuess}
+            onAnswer={(value) => send({ _tag: "Answer", questionId: question.id, value: { _tag: "Guess", value } })}
           />
         ) : (
           <ChoiceButtons
@@ -189,7 +184,7 @@ const Bombable = ({
   )
 }
 
-/** One tap answers; tapping another option changes it until time's up. */
+/** One tap answers, and that's final: the rest dim and stop responding. */
 const ChoiceButtons = ({
   stage: { question, answer },
   bombSlots,
@@ -212,7 +207,7 @@ const ChoiceButtons = ({
   const bombed = (i: number) => bombSlots.includes(i) && !defused.includes(i) && !expired
 
   const tap = (index: number) => {
-    if (selected === index) return
+    if (selected !== undefined) return
     setSelected(index)
     send({ _tag: "Answer", questionId: question.id, value: { _tag: "Choice", index } })
   }
@@ -223,7 +218,7 @@ const ChoiceButtons = ({
         <p className="font-semibold text-muted-foreground">Tap your answer</p>
       ) : (
         <p className="flex items-center gap-2 font-semibold text-emerald-400">
-          <Check className="size-4" /> Sent. Tap another to change it
+          <Check className="size-4" /> Answer in! Watch the TV
         </p>
       )}
       <div className={cn("grid flex-1 gap-3", question.options.length > 2 ? "grid-cols-2" : "grid-cols-1")}>
@@ -235,11 +230,12 @@ const ChoiceButtons = ({
               <button
                 type="button"
                 aria-pressed={isSelected}
+                disabled={selected !== undefined && !isSelected}
                 onClick={() => tap(i)}
                 className={cn(
                   "relative flex min-h-28 flex-1 flex-col items-center justify-center gap-2 rounded-2xl p-3 text-lg font-bold text-white transition active:scale-95",
                   bg,
-                  selected !== undefined && !isSelected && "opacity-50",
+                  selected !== undefined && !isSelected && "opacity-25",
                   isSelected && "ring-4 ring-white ring-offset-4 ring-offset-background",
                 )}
               >
