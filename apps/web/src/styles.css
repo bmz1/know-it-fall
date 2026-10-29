@@ -5,10 +5,19 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* A wrong room code (or a player un-readying) shakes; a player joining pops in. */
+/* A wrong room code (or a player un-readying) shakes; a player joining pops in; landing-page phones float. */
 @theme {
     --animate-shake: shake 0.4s ease-in-out;
     --animate-pop: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    --animate-float: float 6s ease-in-out infinite;
+    @keyframes float {
+        0%, 100% { translate: 0 0; }
+        50% { translate: 0 -10px; }
+    }
+    @keyframes shrink {
+        from { transform: scaleX(1); }
+        to { transform: scaleX(0); }
+    }
     @keyframes pop {
         from { transform: scale(0.6); opacity: 0; }
         to { transform: scale(1); opacity: 1; }
@@ -144,5 +153,9 @@
     }
   html {
     @apply font-sans;
+    scroll-behavior: smooth;
     }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
 }
