@@ -108,12 +108,20 @@ const Logo = () => (
   </a>
 )
 
-/** Desktop only: phones go straight to the join form. */
+/**
+ * Desktop always; phones only once signed in, so players still land on the join form
+ * and hosts can reach their sets from anywhere on the page.
+ */
 const Nav = ({ signedIn }: { signedIn: boolean }) => (
-  <header className="sticky top-0 z-50 hidden border-b border-white/5 bg-background/70 backdrop-blur-xl md:block">
-    <nav className="mx-auto flex h-16 max-w-6xl items-center gap-8 px-6" aria-label="Main">
+  <header
+    className={cn(
+      "sticky top-0 z-50 border-b border-white/5 bg-background/70 pt-[env(safe-area-inset-top)] backdrop-blur-xl md:pt-0",
+      !signedIn && "hidden md:block",
+    )}
+  >
+    <nav className="mx-auto flex h-16 max-w-6xl items-center gap-8 px-4 sm:px-6" aria-label="Main">
       <Logo />
-      <ul className="flex gap-6 text-sm font-medium text-muted-foreground">
+      <ul className="hidden gap-6 text-sm font-medium text-muted-foreground lg:flex">
         {[
           ["How it plays", "#how"],
           ["Power-ups", "#power-ups"],
@@ -128,11 +136,23 @@ const Nav = ({ signedIn }: { signedIn: boolean }) => (
           </li>
         ))}
       </ul>
-      <Button asChild className="ml-auto h-10 rounded-full bg-amber-400 px-5 font-bold text-black hover:bg-amber-300">
-        <a href="/host/new">
-          <Tv /> {hostLabel(signedIn)}
-        </a>
-      </Button>
+      <div className="ml-auto flex items-center gap-2">
+        {signedIn && (
+          <Button asChild variant="outline" className="h-10 rounded-full px-4 font-bold">
+            <a href="/edit">
+              <Pencil /> My question sets
+            </a>
+          </Button>
+        )}
+        <Button
+          asChild
+          className="hidden h-10 rounded-full bg-amber-400 px-5 font-bold text-black hover:bg-amber-300 md:inline-flex"
+        >
+          <a href="/host/new">
+            <Tv /> {hostLabel(signedIn)}
+          </a>
+        </Button>
+      </div>
     </nav>
   </header>
 )
@@ -140,9 +160,12 @@ const Nav = ({ signedIn }: { signedIn: boolean }) => (
 const Hero = ({ signedIn }: { signedIn: boolean }) => (
   <section className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 pt-[max(2.5rem,env(safe-area-inset-top))] pb-8 sm:px-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:gap-10 md:pt-20 md:pb-16 lg:gap-16">
     <div className="mx-auto flex w-full max-w-sm flex-col md:mx-0 md:max-w-md">
-      <div className="mb-6 flex justify-center md:hidden">
-        <Logo />
-      </div>
+      {/* Signed in, the header already carries the logo. */}
+      {!signedIn && (
+        <div className="mb-6 flex justify-center md:hidden">
+          <Logo />
+        </div>
+      )}
       <p className="mb-5 hidden w-fit items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-sm font-medium text-muted-foreground md:inline-flex">
         <span className="size-2 rounded-full bg-emerald-400 shadow-[0_0_10px] shadow-emerald-400" />
         Party trivia for {MIN_PLAYERS}–{MAX_PLAYERS} friends, one TV
