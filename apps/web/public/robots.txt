@@ -1,0 +1,10 @@
+# Only the landing page is worth indexing; rooms, the editor and the API are per-user and short-lived.
+User-agent: *
+Allow: /$
+Disallow: /host/
+Disallow: /play/
+Disallow: /edit
+Disallow: /login
+Disallow: /api/
+
+Sitemap: https://know-it-fall.bmz.workers.dev/sitemap.xml
