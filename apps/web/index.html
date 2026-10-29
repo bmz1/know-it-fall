@@ -3,17 +3,56 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <meta name="theme-color" content="#0a0a0a" />
     <title>Know-It-Fall: the party quiz where you sabotage your friends</title>
     <meta name="description" content="Party trivia for 2–10 friends in one room. Questions on the TV, answers on your phones. Freeze, gloop and bomb whoever's winning, then settle it in a race to the line." />
+    <link rel="canonical" href="https://know-it-fall.bmz.workers.dev/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#0a0a0a" />
+    <meta name="color-scheme" content="dark" />
+
+    <!-- Link previews: absolute URLs, since crawlers don't resolve relative ones. -->
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Know-It-Fall" />
-    <meta property="og:description" content="The party quiz where you sabotage your friends. One TV, everyone's phones, no app to install." />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:site_name" content="Know-It-Fall" />
+    <meta property="og:url" content="https://know-it-fall.bmz.workers.dev/" />
+    <meta property="og:title" content="Know-It-Fall: the party quiz where you sabotage your friends" />
+    <meta property="og:description" content="One TV, everyone's phones, no app to install. Freeze, gloop and bomb whoever's winning, then settle it in a race to the line." />
+    <meta property="og:image" content="https://know-it-fall.bmz.workers.dev/og.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A TV showing a trivia question while two phones get frozen and glooped by other players." />
+    <meta property="og:locale" content="en_US" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Know-It-Fall: the party quiz where you sabotage your friends" />
+    <meta name="twitter:description" content="One TV, everyone's phones, no app to install. Freeze, gloop and bomb whoever's winning." />
+    <meta name="twitter:image" content="https://know-it-fall.bmz.workers.dev/og.png" />
+    <meta name="twitter:image:alt" content="A TV showing a trivia question while two phones get frozen and glooped by other players." />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "Know-It-Fall",
+        "url": "https://know-it-fall.bmz.workers.dev/",
+        "image": "https://know-it-fall.bmz.workers.dev/og.png",
+        "description": "Party trivia for 2–10 friends in one room. Questions on the TV, answers on your phones, and power-ups to sabotage whoever's winning.",
+        "genre": ["Party game", "Trivia"],
+        "playMode": "MultiPlayer",
+        "numberOfPlayers": { "@type": "QuantitativeValue", "minValue": 2, "maxValue": 10 },
+        "gamePlatform": "Web browser",
+        "applicationCategory": "Game",
+        "operatingSystem": "Any",
+        "inLanguage": "en"
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <h1>Know-It-Fall: the party quiz where you sabotage your friends</h1>
+      <p>Party trivia for 2–10 friends in one room. Questions on the TV, answers on your phones. Turn on JavaScript to play.</p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
