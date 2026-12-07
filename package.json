@@ -1,5 +1,12 @@
 {
   "name": "know-it-fall",
+  "description": "Party trivia for 2–10 friends in one room: questions on the TV, answers on your phones, power-ups to sabotage the leader, and a race finale.",
+  "homepage": "https://know-it-fall.bmzcodez.dev/",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bmz1/know-it-fall.git"
+  },
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.28.0",

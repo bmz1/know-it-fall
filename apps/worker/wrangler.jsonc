@@ -18,7 +18,8 @@
     {
       "binding": "DB",
       "database_name": "know-it-fall",
-      "database_id": "f8ee9502-eb75-41df-8dbb-ce84a3793650",
+      // Replace with your own D1 database ID from `wrangler d1 create know-it-fall` before deploying.
+      "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations"
     }
   ],

@@ -7,4 +7,4 @@ Disallow: /edit
 Disallow: /login
 Disallow: /api/
 
-Sitemap: https://know-it-fall.bmz.workers.dev/sitemap.xml
+Sitemap: https://know-it-fall.bmzcodez.dev/sitemap.xml

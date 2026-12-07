@@ -6,7 +6,7 @@ Oct 18, 2026 · @Mate Boer
 
 Know-It-Fall is a web party trivia game for 8–10 friends in one room: a shared host screen (TV) shows questions, reveals and sabotage; phones are controllers. It fuses Knowledge is Power (attack the leader with power-ups, race finale) with Jackbox (QR join, drawn avatars, phones stay simple). Registered users author their own question sets. A game runs about 20–25 minutes, plus however long breaks between rounds take. Phones and the set editor are designed mobile-first; the host screen is a landscape TV layout.
 
-Live at <https://know-it-fall.bmz.workers.dev>. Milestones 1–7 are built; the first real-phone playtest is next.
+Live at <https://know-it-fall.bmzcodez.dev/>. Milestones 1–7 are built; the first real-phone playtest is next.
 
 | Area | Decision |
 | --- | --- |
