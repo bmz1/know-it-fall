@@ -144,8 +144,7 @@ know-it-fall/
 │   └── worker/           # Cloudflare Worker (Hono, Room DO, Better Auth, D1 migrations, R2)
 ├── packages/
 │   └── protocol/         # Shared Effect Schema messages, set rules, kif-set@1 JSON schema & AI prompt
-├── docs/screenshots/     # README screenshots
-└── PLAN.md               # Full design doc, phase state machine, and protocol spec
+└── docs/screenshots/     # README screenshots
 ```
 
 ---
@@ -270,9 +269,8 @@ curl -X POST "https://know-it-fall.bmzcodez.dev/api/sets/import?dryRun=true&requ
 
 ---
 
-## Documentation & Contributing
+## Contributing & Security
 
-- **[PLAN.md](./PLAN.md)** — Deep-dive architecture, full Durable Object phase machine, WebSocket protocol, and design decisions.
 - **[CONTRIBUTING.md](./CONTRIBUTING.md)** — Setup guide, project conventions, and PR checklist.
 - **[SECURITY.md](./SECURITY.md)** — Responsible vulnerability disclosure policy.
 

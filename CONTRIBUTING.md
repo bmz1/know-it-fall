@@ -27,7 +27,6 @@ Thanks for taking the time to contribute! Whether it's a bug fix, UX tweak, new 
 - `packages/protocol` — Shared Effect Schema definitions for WebSocket messages, question sets, JSON import/export documents (`kif-set@1`), and playable-set validation rules.
 - `apps/worker` — Hono API router, Better Auth (on D1), R2 avatar/image storage, and the `Room` Durable Object state machine (`lobby.ts`, `game.ts`, `scoring.ts`, `views.ts`).
 - `apps/web` — React 19 + Vite + Tailwind CSS v4 + shadcn/ui frontend covering the landing page (`/`), TV host screen (`/host/:code`), phone controller (`/play/:code`), and set editor (`/edit`).
-- `PLAN.md` — Detailed design doc covering game rules, phase timings, protocol design, and architecture decisions.
 
 ## Making Changes
 
